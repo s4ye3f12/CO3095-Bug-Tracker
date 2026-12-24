@@ -1,3 +1,21 @@
+import os
+import re
+
+from source.constants import PRIORITIES, SEVERITIES
+from source.models import Bug
+
+# Roles that are allowed to report a bug
+SUBMIT_ROLES = ["tester", "developer", "project manager", "admin"]
+
+MAX_TITLE_LENGTH = 100
+
+# Versions look like 1.2 or 1.2.3
+VERSION_PATTERN = r"[0-9]+\.[0-9]+(\.[0-9]+)?"
+
+ALLOWED_ATTACHMENT_TYPES = [".png", ".jpg", ".jpeg", ".pdf", ".txt", ".log"]
+MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024  # 5 MB in bytes
+
+
 class BugWorkflow:
     """User stories US11, US12, US13, US14, US15, US16, US17, US18, US20 and
     US36."""
@@ -5,12 +23,98 @@ class BugWorkflow:
     # Sprint 1
 
     @staticmethod
+    def is_blank(text):
+        # True if nothing was entered, or only spaces
+        return text is None or text.strip() == ""
+
+    @staticmethod
+    def next_bug_id(bugs):
+        # IDs are text (BUG-1, BUG-2...) so they stay the same in the JSON file
+        number = len(bugs) + 1
+        while "BUG-" + str(number) in bugs:
+            number = number + 1
+        return "BUG-" + str(number)
+
+    @staticmethod
+    def check_attachments(attachments):
+        # each attachment is a dictionary with a "filename" and a "size"
+        for attachment in attachments:
+            filename = attachment["filename"]
+            file_type = os.path.splitext(filename)[1].lower()
+            if file_type not in ALLOWED_ATTACHMENT_TYPES:
+                raise ValueError("Attachment type not allowed: " + filename)
+            if attachment["size"] <= 0:
+                raise ValueError("Attachment is empty: " + filename)
+            if attachment["size"] > MAX_ATTACHMENT_SIZE:
+                raise ValueError("Attachment is larger than 5 MB: " + filename)
+
+    @staticmethod
     def submit_bug(bugs, user, project, title, description, severity,
-                   priority, component="General", version=""):
+                   priority, reproduction_steps, component="General",
+                   version="", attachments=None):
         """US11 - As a tester, I want to submit a bug with title, description,
         severity, priority, version, reproduction steps and validated
         attachments so that developers receive complete, usable reports."""
-        pass
+
+        # the user must have a working account and a suitable role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in SUBMIT_ROLES:
+            raise ValueError("Your role cannot submit bugs")
+
+        if project is None:
+            raise ValueError("Project not found")
+
+        # required text
+        if BugWorkflow.is_blank(title):
+            raise ValueError("Title is required")
+        title = title.strip()
+        if len(title) > MAX_TITLE_LENGTH:
+            raise ValueError("Title must be 100 characters or fewer")
+        if BugWorkflow.is_blank(description):
+            raise ValueError("Description is required")
+        if BugWorkflow.is_blank(reproduction_steps):
+            raise ValueError("Reproduction steps are required")
+
+        # values that must come from a fixed list
+        if severity not in SEVERITIES:
+            raise ValueError("Severity is not valid")
+        if priority not in PRIORITIES:
+            raise ValueError("Priority is not valid")
+        if component not in project.components:
+            raise ValueError("Component not found in this project")
+
+        # the version can be left empty, but if given it must look like one
+        if version != "" and not re.fullmatch(VERSION_PATTERN, version):
+            raise ValueError("Version must look like 1.2 or 1.2.3")
+
+        if attachments is None:
+            attachments = []
+        BugWorkflow.check_attachments(attachments)
+
+        # titles must be unique in a project (ignoring capital letters)
+        for existing in bugs.values():
+            if existing.project == project.name:
+                if existing.title.lower() == title.lower():
+                    raise ValueError("A bug with this title already exists")
+
+        # everything is valid, so create and store the bug
+        bug_id = BugWorkflow.next_bug_id(bugs)
+        bug = Bug(bug_id, title, description.strip(), project.name,
+                  user.username, severity, priority)
+        bug.component = component
+        bug.version = version
+        bug.reproduction_steps = reproduction_steps.strip()
+        bug.attachments = list(attachments)
+        bug.history.append({"action": "Bug submitted",
+                            "user": user.username,
+                            "time": bug.created_at})
+        bugs[bug_id] = bug
+        return bug
 
     @staticmethod
     def transition_status(bug, user, new_status, resolution=None):
