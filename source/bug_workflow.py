@@ -1,8 +1,8 @@
 import os
 import re
 
-from source.constants import PRIORITIES, SEVERITIES
-from source.models import Bug
+from source.constants import PRIORITIES, SEVERITIES, STATUSES
+from source.models import Bug, now_text
 
 # Roles that are allowed to report a bug
 SUBMIT_ROLES = ["tester", "developer", "project manager", "admin"]
@@ -14,6 +14,23 @@ VERSION_PATTERN = r"[0-9]+\.[0-9]+(\.[0-9]+)?"
 
 ALLOWED_ATTACHMENT_TYPES = [".png", ".jpg", ".jpeg", ".pdf", ".txt", ".log"]
 MAX_ATTACHMENT_SIZE = 5 * 1024 * 1024  # 5 MB in bytes
+
+# The statuses a bug can move to from each status
+ALLOWED_TRANSITIONS = {
+    "Open": ["In Progress"],
+    "In Progress": ["Resolved"],
+    "Resolved": ["Closed", "Reopened"],
+    "Closed": ["Reopened"],
+    "Reopened": ["In Progress"],
+}
+
+# Roles that are allowed to move a bug to each status
+TRANSITION_ROLES = {
+    "In Progress": ["developer", "project manager", "admin"],
+    "Resolved": ["developer", "project manager", "admin"],
+    "Closed": ["tester", "project manager", "admin"],
+    "Reopened": ["tester", "project manager", "admin"],
+}
 
 
 class BugWorkflow:
@@ -121,7 +138,49 @@ class BugWorkflow:
         """US12 - As a developer, I want bugs to move only through allowed
         status transitions (Open, In Progress, Resolved, Closed, Reopened)
         based on role so that nobody can skip workflow steps."""
-        pass
+
+        if bug is None:
+            raise ValueError("Bug not found")
+
+        # the user must have a working account
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+
+        # the new status must be real and be the next step in the workflow
+        if new_status not in STATUSES:
+            raise ValueError("Status is not valid")
+        if new_status == bug.status:
+            raise ValueError("Bug is already " + new_status)
+        if new_status not in ALLOWED_TRANSITIONS[bug.status]:
+            raise ValueError("Bug cannot move from " + bug.status + " to "
+                             + new_status)
+        if user.role not in TRANSITION_ROLES[new_status]:
+            raise ValueError("Your role cannot move bugs to " + new_status)
+
+        # extra information needed for some statuses
+        if new_status == "In Progress" and BugWorkflow.is_blank(bug.assignee):
+            raise ValueError("Bug must be assigned before it is started")
+        if new_status == "Resolved" and BugWorkflow.is_blank(resolution):
+            raise ValueError("Resolution is required")
+
+        # everything is valid, so record the change and update the bug
+        time = now_text()
+        entry = {"action": "Status changed from " + bug.status + " to "
+                           + new_status,
+                 "user": user.username,
+                 "time": time}
+        if new_status == "Resolved":
+            bug.resolved_at = time
+            entry["resolution"] = resolution.strip()
+        elif new_status == "Reopened":
+            bug.resolved_at = None
+        bug.history.append(entry)
+        bug.status = new_status
+        return bug
 
     @staticmethod
     def assign_bug(bug, user, users, bugs):
