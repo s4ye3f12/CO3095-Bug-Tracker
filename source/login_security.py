@@ -49,8 +49,55 @@ class LoginSecurity:
         return user
 
     @staticmethod
-    def change_password(users, acting_user, target_username,
-                        current_password, new_password, confirm_password):
+    def change_password(
+        users, acting_user, target_username,
+        current_password, new_password, confirm_password
+    ):
         """US32 - As a team member, I want to be able to change my password
         so that my account stays secure."""
-        pass
+        if target_username not in users:
+            raise ValueError("User not found")
+        target = users[target_username]
+        if not target.active:
+            raise ValueError("This account has been deactivated")
+
+
+        changing_own = acting_user.username == target.username
+        if not changing_own and acting_user.role != "admin":
+            raise ValueError("You can only change your own password")
+
+
+        if changing_own:
+            if current_password is None:
+                raise ValueError("Please enter your current password")
+            old_hash = LoginSecurity.hash_password(current_password)
+            if old_hash != target.password_hash:
+                raise ValueError("Current password is wrong")
+
+        if len(new_password) < 8:
+            raise ValueError("New password must be at least 8 characters")
+        has_upper = False
+        has_digit = False
+        for character in new_password:
+            if character.isupper():
+                has_upper = True
+            if character.isdigit():
+                has_digit = True
+        if not has_upper:
+            raise ValueError("New password needs an uppercase letter")
+        if not has_digit:
+            raise ValueError("New password needs a number")
+
+        if new_password != confirm_password:
+            raise ValueError("The new passwords do not match")
+
+        new_hash = LoginSecurity.hash_password(new_password)
+        if new_hash == target.password_hash:
+            raise ValueError("New password must be different from the old one")
+
+        target.password_hash = new_hash
+
+        if not changing_own:
+            target.locked = False
+            target.failed_attempts = 0
+        return True
