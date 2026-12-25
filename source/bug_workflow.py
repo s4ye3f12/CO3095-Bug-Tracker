@@ -32,6 +32,19 @@ TRANSITION_ROLES = {
     "Reopened": ["tester", "project manager", "admin"],
 }
 
+# Roles that are allowed to run the automatic assignment
+ASSIGN_ROLES = ["project manager", "admin"]
+
+# Bugs with these statuses need no more work, so they cannot be assigned and
+# do not count towards a developer's workload
+FINISHED_STATUSES = ["Resolved", "Closed"]
+
+# Bugs with these priorities can be assigned even if every developer is full
+HIGH_PRIORITIES = ["high", "urgent"]
+
+# The most unfinished bugs a developer should have at once
+MAX_WORKLOAD = 5
+
 
 class BugWorkflow:
     """User stories US11, US12, US13, US14, US15, US16, US17, US18, US20 and
@@ -183,11 +196,89 @@ class BugWorkflow:
         return bug
 
     @staticmethod
-    def assign_bug(bug, user, users, bugs):
+    def find_candidates(users, component, developer_components):
+        # working developers, only those on the component if there are any
+        eligible = []
+        for person in users.values():
+            if (person.active and not person.locked
+                    and person.role == "developer"):
+                eligible.append(person.username)
+
+        matching = []
+        for username in eligible:
+            if component in developer_components.get(username, []):
+                matching.append(username)
+        if matching:
+            return matching
+        return eligible
+
+    @staticmethod
+    def count_workload(username, bug, bugs):
+        # counts the developer's unfinished bugs and how many of those are
+        # high priority, leaving out the bug that is being assigned
+        workload = 0
+        high_priority = 0
+        for other in bugs.values():
+            if other.bug_id == bug.bug_id or other.assignee != username:
+                continue
+            if other.status in FINISHED_STATUSES:
+                continue
+            workload = workload + 1
+            if other.priority in HIGH_PRIORITIES:
+                high_priority = high_priority + 1
+        return workload, high_priority
+
+    @staticmethod
+    def assign_bug(bug, user, users, bugs, developer_components=None):
         """US13 - As a project manager, I want bugs assigned automatically
         based on priority, component and developer workload so that urgent bugs
         reach the right person quickly."""
-        pass
+
+        if bug is None:
+            raise ValueError("Bug not found")
+
+        # the user must have a working account and a suitable role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in ASSIGN_ROLES:
+            raise ValueError("Your role cannot assign bugs")
+
+        if bug.status in FINISHED_STATUSES:
+            raise ValueError("Bug cannot be assigned when it is " + bug.status)
+        if not users:
+            raise ValueError("There are no users to assign the bug to")
+
+        # developer_components is a dictionary of username to component names
+        if developer_components is None:
+            developer_components = {}
+        candidates = BugWorkflow.find_candidates(users, bug.component,
+                                                 developer_components)
+        if not candidates:
+            raise ValueError("No developer is available for this bug")
+
+        # lowest workload first, then fewest high priority bugs, then A to Z
+        ranking = []
+        for username in candidates:
+            workload, high_priority = BugWorkflow.count_workload(
+                username, bug, bugs)
+            ranking.append((workload, high_priority, username.lower(),
+                            username))
+        best = min(ranking)
+        if best[0] >= MAX_WORKLOAD and bug.priority not in HIGH_PRIORITIES:
+            raise ValueError("Every suitable developer is at the maximum "
+                             "workload")
+
+        # everything is valid, so record the change and update the bug
+        assignee = best[3]
+        bug.history.append({"action": "Assigned to " + assignee,
+                            "user": user.username,
+                            "time": now_text()})
+        bug.assignee = assignee
+        return bug
 
     # Sprint 2
 
