@@ -41,7 +41,6 @@ class AssignBugBase(unittest.TestCase):
         self.assertEqual(self.bug.assignee, username)
 
     def assert_rejected(self, message, developer_components=None):
-        # the right error is raised and the bug is not changed
         before = (self.bug.assignee, list(self.bug.history))
         with self.assertRaises(ValueError) as error:
             self.assign(developer_components)
