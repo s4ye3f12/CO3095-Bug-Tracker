@@ -15,7 +15,6 @@ class ProjectManager:
         name = name.strip()
         if len(name) < 5 or len(name) > 40:
             raise ValueError("Project name must be 5 to 40 characters")
-        # project names must be unique (ignoring capital letters)
         for existing_name in projects:
             if existing_name.lower() == name.lower():
                 raise ValueError("A project with this name already exists")
