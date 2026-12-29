@@ -1,0 +1,23 @@
+# US34 - Category partition spec for load_data
+
+Parameters:
+    File name:
+        ends in json.
+        other ending.               [error]
+
+Environments:
+    File state:
+        does not exist.             [single]
+        exists.                     [property Exists]
+
+    File contents:
+        empty or only spaces.       [if Exists] [single]
+        not valid JSON.             [if Exists] [single]
+        JSON but not a dictionary.  [if Exists] [single]
+        a dictionary.               [if Exists] [property Dict]
+
+    Parts in the dictionary:
+        all three parts.            [if Dict]
+        some parts missing.         [if Dict]
+        a part has the wrong type.  [if Dict]
+        no parts at all.            [if Dict] [single]
