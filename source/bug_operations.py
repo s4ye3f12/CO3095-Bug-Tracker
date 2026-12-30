@@ -91,6 +91,39 @@ class BugOperations:
 
     @staticmethod
     def clone_bug(bugs, user, bug_id, project, title,
-                  selected_fields):
+                  selected_fields, *, description=None, reproduction_steps=None):
         """US41 - Create a new bug using selected existing details."""
-        pass
+        from source.bug_workflow import BugWorkflow
+
+        if user is None or not user.active or user.locked or user.role != "tester":
+            raise ValueError("Active tester required")
+        source = bugs.get(bug_id)
+        if source is None or source.private or project is None or source.project != project.name:
+            raise ValueError("Source unavailable in this project")
+        if not isinstance(title, str):
+            raise ValueError("New title required")
+        if not isinstance(selected_fields, (list, tuple, set)) or not selected_fields:
+            raise ValueError("Select fields to copy")
+        defaults = {"severity": "low", "priority": "low", "component": "General", "version": ""}
+        required = {"description", "reproduction_steps"}
+        fields = set(selected_fields)
+        if fields - required - set(defaults):
+            raise ValueError("Unsupported field")
+        # Mandatory report text can be copied or entered afresh by the tester.
+        if "description" in fields:
+            description = source.description
+        if "reproduction_steps" in fields:
+            reproduction_steps = getattr(source, "reproduction_steps", None)
+        if not isinstance(description, str) or not isinstance(reproduction_steps, str):
+            raise ValueError("Supply or select the description and reproduction steps")
+        for field in defaults:
+            if field in fields:
+                defaults[field] = getattr(source, field)
+        if defaults["version"] in project.archived_versions:
+            raise ValueError("Cannot copy an archived version")
+        # US11 owns title uniqueness, ID allocation and creation of the new record.
+        clone = BugWorkflow.submit_bug(bugs, user, project, title, description,
+                                       reproduction_steps=reproduction_steps, **defaults)
+        clone.history.append({"action": "Cloned report", "source": bug_id,
+                              "time": now_text(), "user": user.username})
+        return clone
