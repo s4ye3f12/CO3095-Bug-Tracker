@@ -53,7 +53,41 @@ class BugOperations:
     @staticmethod
     def bulk_edit_bugs(bugs, user, bug_ids, changes):
         """US05 - Apply validated changes to multiple bugs."""
-        pass
+        from source.constants import PRIORITIES, ROLES, SEVERITIES
+
+        if user is None or not user.active or user.locked or user.role not in ROLES:
+            raise ValueError("Active project account required")
+        if not isinstance(bug_ids, (list, tuple)) or not bug_ids:
+            raise ValueError("Select at least one bug")
+        allowed = {"severity": SEVERITIES, "priority": PRIORITIES}
+        if not isinstance(changes, dict) or not changes:
+            raise ValueError("Select a change")
+        for field, value in changes.items():
+            if field not in allowed or value not in allowed[field]:
+                raise ValueError("Invalid field or value")
+
+        # Validate the entire batch before changing the first record.
+        selected = {}
+        for key in bug_ids:
+            if not isinstance(key, str) or key not in bugs or bugs[key].private:
+                raise ValueError("Bug unavailable")
+            if key in selected:
+                raise ValueError("Duplicate bug ID")
+            selected[key] = bugs[key]
+        if len({bug.project for bug in selected.values()}) != 1:
+            raise ValueError("Select bugs from one project")
+        updated = []
+        for bug in selected.values():
+            before = {k: getattr(bug, k) for k, v in changes.items() if getattr(bug, k) != v}
+            if not before:
+                continue
+            for field in before:
+                setattr(bug, field, changes[field])
+            bug.history.append({"action": "Bulk edit", "old": before,
+                                "new": dict(changes), "user": user.username, "time": now_text()})
+            bug.revision += 1
+            updated.append(bug.bug_id)
+        return updated
 
     @staticmethod
     def clone_bug(bugs, user, bug_id, project, title,
