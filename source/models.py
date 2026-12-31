@@ -23,6 +23,9 @@ class Project:
         self.managers = [manager]
         self.components = ["General"]
 
+        self.versions = []
+        self.archived_versions = []
+
 
 class Bug:
 
@@ -47,6 +50,15 @@ class Bug:
         self.links = []
         self.tags = []
         self.history = []
+
+        self.alias = None
+        self.reproduction_attempts = []
+        self.attachments = []
+        self.attachment_versions = {}
+        self.votes = []
+        self.patch_reviews = []
+        self.external_references = []
+        self.revision = 0
 
 
 class Comment:
