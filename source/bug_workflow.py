@@ -54,6 +54,21 @@ DEADLINE_DAYS = {"urgent": 1, "high": 3, "medium": 7, "low": 14}
 # Roles that are allowed to see every private bug
 PRIVATE_ROLES = ["project manager", "admin"]
 
+# Roles that are allowed to link bugs
+LINK_ROLES = ["tester", "developer", "project manager", "admin"]
+
+LINK_TYPES = ["duplicate", "blocks", "related"]
+
+# The link saved on the other bug, a duplicate only points one way
+REVERSE_LINKS = {"blocks": "blocked_by", "related": "related"}
+
+# The history text for the first bug and then the other bug
+LINK_ACTIONS = {
+    "duplicate": ("Marked as a duplicate of ", "Marked as the original of "),
+    "blocks": ("Linked as blocking ", "Linked as blocked by "),
+    "related": ("Linked as related to ", "Linked as related to "),
+}
+
 
 class BugWorkflow:
     """User stories US11, US12, US13, US14, US15, US16, US17, US18, US20 and
@@ -514,12 +529,100 @@ class BugWorkflow:
 
         return BugWorkflow.newest_first(results)
 
+    # each link is a dictionary with a "type" and the other bug's "bug_id"
+    @staticmethod
+    def linked_ids(bug, link_type):
+        ids = []
+        for link in bug.links:
+            if link["type"] == link_type:
+                ids.append(link["bug_id"])
+        return ids
+
+    @staticmethod
+    def blocks_chain_reaches(bugs, start_id, target_id):
+        # follows every blocks link from the start, including indirect ones
+        to_check = [start_id]
+        checked = []
+        while to_check:
+            current = to_check.pop()
+            if current == target_id:
+                return True
+            # skips bugs already looked at and links to bugs that are gone
+            if current in checked or current not in bugs:
+                continue
+            checked.append(current)
+            to_check.extend(BugWorkflow.linked_ids(bugs[current], "blocks"))
+        return False
+
+    @staticmethod
+    def check_blocks(bugs, bug, other):
+        if bug.status == "Closed" or other.status == "Closed":
+            raise ValueError("Closed bugs cannot be linked as blocks")
+        if BugWorkflow.blocks_chain_reaches(bugs, other.bug_id, bug.bug_id):
+            raise ValueError("This link would create a circular dependency")
+
+    @staticmethod
+    def check_duplicate(bugs, bug, other):
+        # originals never point to another bug, so there can't be a cycle
+        if BugWorkflow.linked_ids(bug, "duplicate"):
+            raise ValueError(bug.bug_id + " is already a duplicate of "
+                             "another bug")
+        if BugWorkflow.linked_ids(other, "duplicate"):
+            raise ValueError(other.bug_id + " is a duplicate itself, link to "
+                             "the original bug instead")
+        for existing in bugs.values():
+            if bug.bug_id in BugWorkflow.linked_ids(existing, "duplicate"):
+                raise ValueError(bug.bug_id + " is the original of another "
+                                 "bug, so it cannot be a duplicate")
+
     @staticmethod
     def link_bugs(bugs, user, bug_id, other_id, link_type):
         """US16 - As a tester, I want to link bugs as duplicates, blocking or
         related so that dependencies are visible and circular links are
         prevented."""
-        pass
+
+        # the user must have a working account and a suitable role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in LINK_ROLES:
+            raise ValueError("Your role cannot link bugs")
+
+        bug = bugs.get(bug_id)
+        other = bugs.get(other_id)
+        if bug is None or other is None:
+            raise ValueError("Bug not found")
+        if bug_id == other_id:
+            raise ValueError("A bug cannot be linked to itself")
+        if link_type not in LINK_TYPES:
+            raise ValueError("Link type is not valid")
+
+        # this is first so a reversed blocks link is reported as circular
+        if link_type == "blocks":
+            BugWorkflow.check_blocks(bugs, bug, other)
+        if (other_id in BugWorkflow.linked_ids(bug, link_type)
+                or bug_id in BugWorkflow.linked_ids(other, link_type)):
+            raise ValueError("These bugs are already linked as " + link_type)
+        if link_type == "duplicate":
+            BugWorkflow.check_duplicate(bugs, bug, other)
+
+        # everything is valid, so save the link and record it on both bugs
+        bug.links.append({"type": link_type, "bug_id": other_id})
+        if link_type in REVERSE_LINKS:
+            other.links.append({"type": REVERSE_LINKS[link_type],
+                                "bug_id": bug_id})
+        time = now_text()
+        action, other_action = LINK_ACTIONS[link_type]
+        bug.history.append({"action": action + other_id,
+                            "user": user.username,
+                            "time": time})
+        other.history.append({"action": other_action + bug_id,
+                              "user": user.username,
+                              "time": time})
+        return bug
 
     @staticmethod
     def save_search_filter(saved_filters, user, name, filters):
