@@ -4,6 +4,7 @@ from source.bug_workflow import MAX_WORKLOAD, BugWorkflow
 from ji239042056.test.assign_bug_base import AssignBugBase
 
 
+# I made these so every if and loop in assign_bug and its helpers runs
 class TestAssignBugBranches(AssignBugBase):
     """US13 - branch coverage tests for assign_bug and its helpers."""
 

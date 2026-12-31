@@ -35,8 +35,7 @@ TRANSITION_ROLES = {
 # Roles that are allowed to run the automatic assignment
 ASSIGN_ROLES = ["project manager", "admin"]
 
-# Bugs with these statuses need no more work, so they cannot be assigned and
-# do not count towards a developer's workload
+# Finished bugs cannot be assigned and do not count towards workload
 FINISHED_STATUSES = ["Resolved", "Closed"]
 
 # Bugs with these priorities can be assigned even if every developer is full
@@ -52,6 +51,7 @@ class BugWorkflow:
 
     # Sprint 1
 
+    # I made this so I don't repeat the same empty check for every field
     @staticmethod
     def is_blank(text):
         # True if nothing was entered, or only spaces
@@ -59,7 +59,8 @@ class BugWorkflow:
 
     @staticmethod
     def next_bug_id(bugs):
-        # IDs are text (BUG-1, BUG-2...) so they stay the same in the JSON file
+        # IDs are text (BUG-1, BUG-2 etc) so they stay the same in the JSON file
+        # this keeps counting up until it finds an ID that isn't taken
         number = len(bugs) + 1
         while "BUG-" + str(number) in bugs:
             number = number + 1
@@ -190,6 +191,7 @@ class BugWorkflow:
             bug.resolved_at = time
             entry["resolution"] = resolution.strip()
         elif new_status == "Reopened":
+            # this clears the old date because the bug isn't fixed anymore
             bug.resolved_at = None
         bug.history.append(entry)
         bug.status = new_status
@@ -214,8 +216,7 @@ class BugWorkflow:
 
     @staticmethod
     def count_workload(username, bug, bugs):
-        # counts the developer's unfinished bugs and how many of those are
-        # high priority, leaving out the bug that is being assigned
+        # counts their other unfinished bugs and how many are high priority
         workload = 0
         high_priority = 0
         for other in bugs.values():
@@ -268,6 +269,7 @@ class BugWorkflow:
             ranking.append((workload, high_priority, username.lower(),
                             username))
         best = min(ranking)
+        # nobody gets overloaded, but high and urgent bugs still go through
         if best[0] >= MAX_WORKLOAD and bug.priority not in HIGH_PRIORITIES:
             raise ValueError("Every suitable developer is at the maximum "
                              "workload")
