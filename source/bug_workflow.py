@@ -1,5 +1,6 @@
 import os
 import re
+from datetime import datetime, timedelta
 
 from source.constants import PRIORITIES, SEVERITIES, STATUSES
 from source.models import Bug, now_text
@@ -43,6 +44,12 @@ HIGH_PRIORITIES = ["high", "urgent"]
 
 # The most unfinished bugs a developer should have at once
 MAX_WORKLOAD = 5
+
+# Roles that are allowed to set a deadline
+DEADLINE_ROLES = ["project manager", "admin"]
+
+# How many days each priority gets before the bug should be resolved
+DEADLINE_DAYS = {"urgent": 1, "high": 3, "medium": 7, "low": 14}
 
 
 class BugWorkflow:
@@ -285,11 +292,110 @@ class BugWorkflow:
     # Sprint 2
 
     @staticmethod
+    def read_date(text, name):
+        # a date without a time means the end of that day
+        try:
+            if len(text) == 10:
+                text = text + "T23:59:59"
+            return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S")
+        except (TypeError, ValueError):
+            raise ValueError(name + " is not a valid date")
+
+    @staticmethod
+    def default_deadline(bug):
+        # None if the bug's priority does not have a default
+        if bug.priority not in DEADLINE_DAYS:
+            return None
+        created = BugWorkflow.read_date(bug.created_at, "Created date")
+        return created + timedelta(days=DEADLINE_DAYS[bug.priority])
+
+    # I made this so every bug has a deadline even if nobody has set one
+    @staticmethod
+    def get_deadline(bug):
+        deadline = getattr(bug, "deadline", None)
+        if deadline is None:
+            return BugWorkflow.default_deadline(bug)
+        return BugWorkflow.read_date(deadline, "Deadline")
+
+    @staticmethod
     def set_deadline(bug, user, deadline, reason):
         """US14 - As a project manager, I want each bug to have a
         priority-based resolution deadline and be flagged when near or past it
         so that overdue bugs do not go unnoticed."""
-        pass
+
+        if bug is None:
+            raise ValueError("Bug not found")
+
+        # the user must have a working account and a suitable role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in DEADLINE_ROLES:
+            raise ValueError("Your role cannot set deadlines")
+
+        if bug.status in FINISHED_STATUSES:
+            raise ValueError("Deadline cannot be set when the bug is "
+                             + bug.status)
+
+        # leaving the deadline as None goes back to the default
+        default = BugWorkflow.default_deadline(bug)
+        if deadline is None:
+            new_deadline = default
+        else:
+            new_deadline = BugWorkflow.read_date(deadline, "Deadline")
+        if new_deadline is None:
+            raise ValueError("There is no default deadline for this priority")
+
+        time = now_text()
+        if new_deadline < BugWorkflow.read_date(time, "Current date"):
+            raise ValueError("Deadline cannot be in the past")
+        if new_deadline != default and BugWorkflow.is_blank(reason):
+            raise ValueError("Reason is required to change the default "
+                             "deadline")
+
+        # everything is valid, so record the change and update the bug
+        deadline_text = new_deadline.isoformat(timespec="seconds")
+        entry = {"action": "Deadline set to " + deadline_text,
+                 "user": user.username,
+                 "time": time}
+        if not BugWorkflow.is_blank(reason):
+            entry["reason"] = reason.strip()
+        bug.history.append(entry)
+        bug.deadline = deadline_text
+        return bug
+
+    @staticmethod
+    def check_deadline_status(bug, now, warning_ratio):
+        """US14 - Return "No deadline", "On track", "Due soon", "Overdue" or
+        "Completed" for a bug at the given time."""
+
+        if bug is None:
+            raise ValueError("Bug not found")
+        # True and False count as numbers in Python, so they are ruled out
+        if (isinstance(warning_ratio, bool)
+                or not isinstance(warning_ratio, (int, float))
+                or not 0 <= warning_ratio <= 1):
+            raise ValueError("Warning ratio must be a number from 0 to 1")
+        current = BugWorkflow.read_date(now, "Current date")
+
+        if bug.status in FINISHED_STATUSES:
+            return "Completed"
+        deadline = BugWorkflow.get_deadline(bug)
+        if deadline is None:
+            return "No deadline"
+
+        created = BugWorkflow.read_date(bug.created_at, "Created date")
+        if current < created:
+            raise ValueError("Current date is before the bug was created")
+        if current > deadline:
+            return "Overdue"
+        # this flags the bug once enough of its time has been used
+        if current - created > (deadline - created) * warning_ratio:
+            return "Due soon"
+        return "On track"
 
     @staticmethod
     def search_bugs(bugs, user, status=None, severity=None, assignee=None,
