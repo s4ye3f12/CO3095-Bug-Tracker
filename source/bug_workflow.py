@@ -2,7 +2,7 @@ import os
 import re
 from datetime import datetime, timedelta
 
-from source.constants import PRIORITIES, SEVERITIES, STATUSES
+from source.constants import PRIORITIES, ROLES, SEVERITIES, STATUSES
 from source.models import Bug, now_text
 
 # Roles that are allowed to report a bug
@@ -50,6 +50,9 @@ DEADLINE_ROLES = ["project manager", "admin"]
 
 # How many days each priority gets before the bug should be resolved
 DEADLINE_DAYS = {"urgent": 1, "high": 3, "medium": 7, "low": 14}
+
+# Roles that are allowed to see every private bug
+PRIVATE_ROLES = ["project manager", "admin"]
 
 
 class BugWorkflow:
@@ -397,13 +400,119 @@ class BugWorkflow:
             return "Due soon"
         return "On track"
 
+    # I made this so private bugs stay hidden, US35 will have the full version
+    @staticmethod
+    def can_see_bug(bug, user):
+        if not bug.private or user.role in PRIVATE_ROLES:
+            return True
+        return user.username in [bug.reporter, bug.assignee]
+
+    @staticmethod
+    def read_choices(value, allowed, name):
+        # turns one value or a list into a list, None means no filter
+        if value is None:
+            return None
+        choices = value if isinstance(value, list) else [value]
+        if not choices:
+            raise ValueError(name + " list is empty")
+        for choice in choices:
+            if choice not in allowed:
+                raise ValueError(name + " is not valid")
+        return choices
+
+    @staticmethod
+    def read_date_range(date_from, date_to):
+        start = None
+        end = None
+        if date_from is not None:
+            start = BugWorkflow.read_date(date_from, "From date")
+            # read_date gives the end of the day, but this needs the start
+            if len(date_from) == 10:
+                start = start.replace(hour=0, minute=0, second=0)
+        if date_to is not None:
+            end = BugWorkflow.read_date(date_to, "To date")
+        if start is not None and end is not None and start > end:
+            raise ValueError("From date cannot be after the to date")
+        return start, end
+
+    @staticmethod
+    def matches_choices(value, choices):
+        return choices is None or value in choices
+
+    @staticmethod
+    def matches_assignee(bug, assignee):
+        if assignee is None:
+            return True
+        name = assignee.strip().lower()
+        if BugWorkflow.is_blank(bug.assignee):
+            return name == "unassigned"
+        return bug.assignee.lower() == name
+
+    @staticmethod
+    def matches_dates(bug, start, end):
+        if start is None and end is None:
+            return True
+        created = BugWorkflow.read_date(bug.created_at, "Created date")
+        if start is not None and created < start:
+            return False
+        return end is None or created <= end
+
+    @staticmethod
+    def matches_keyword(bug, keyword):
+        if BugWorkflow.is_blank(keyword):
+            return True
+        keyword = keyword.strip().lower()
+        texts = [bug.title, bug.description]
+        for comment in bug.comments:
+            texts.append(comment.text)
+        for text in texts:
+            if keyword in text.lower():
+                return True
+        return False
+
+    @staticmethod
+    def newest_first(bugs):
+        # if the times are the same, the length puts BUG-2 before BUG-10
+        by_id = sorted(bugs, key=lambda bug: (len(bug.bug_id), bug.bug_id))
+        return sorted(by_id, key=lambda bug: bug.created_at, reverse=True)
+
     @staticmethod
     def search_bugs(bugs, user, status=None, severity=None, assignee=None,
                     date_from=None, date_to=None, keyword=None):
         """US15 - As a developer, I want to search and filter bugs by status,
         severity, assignee, date range and keyword so that I can quickly find
         relevant bugs."""
-        pass
+
+        # the user must have a working account and a real role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in ROLES:
+            raise ValueError("Your role cannot search bugs")
+
+        # check every filter before searching
+        statuses = BugWorkflow.read_choices(status, STATUSES, "Status")
+        severities = BugWorkflow.read_choices(severity, SEVERITIES, "Severity")
+        if assignee is not None and BugWorkflow.is_blank(assignee):
+            raise ValueError("Assignee cannot be blank")
+        start, end = BugWorkflow.read_date_range(date_from, date_to)
+
+        # a bug has to match every filter to be added
+        results = []
+        for bug in bugs.values():
+            if not BugWorkflow.can_see_bug(bug, user):
+                continue
+            if (BugWorkflow.matches_choices(bug.status, statuses)
+                    and BugWorkflow.matches_choices(bug.severity, severities)
+                    and BugWorkflow.matches_assignee(bug, assignee)
+                    and BugWorkflow.matches_dates(bug, start, end)
+                    and BugWorkflow.matches_keyword(bug, keyword)):
+                results.append(bug)
+
+        return BugWorkflow.newest_first(results)
 
     @staticmethod
     def link_bugs(bugs, user, bug_id, other_id, link_type):
