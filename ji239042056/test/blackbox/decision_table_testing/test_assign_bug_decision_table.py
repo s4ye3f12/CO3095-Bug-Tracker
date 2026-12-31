@@ -3,6 +3,9 @@ import unittest
 from source.bug_workflow import MAX_WORKLOAD
 from ji239042056.test.assign_bug_base import AssignBugBase
 
+# This table allows every mix of priority and workload to be tested and each
+# rule (R1 to R6) has its own test below
+
 # Rule                              | R1  | R2  | R3  | R4  | R5  | R6
 # ----------------------------------|-----|-----|-----|-----|-----|-----
 # Priority is high or urgent        | No  | No  | No  | Yes | Yes | Yes
@@ -16,9 +19,10 @@ class TestAssignBugDecisionTable(AssignBugBase):
     """US13 - decision table tests for assign_bug, priority vs workload."""
 
     def check_rule(self, priorities, amy_work, ben_work, expected):
-        # expected is a username, or None if the bug should be rejected
+        # expected is a username or None if the bug should be rejected
         for priority in priorities:
             with self.subTest(priority=priority):
+                # this resets everything so each priority starts fresh
                 self.setUp()
                 self.bug.priority = priority
                 self.give_work("amy", amy_work)

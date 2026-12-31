@@ -13,6 +13,8 @@ class SubmitBugBase(unittest.TestCase):
         self.project = Project("Website", "manager1")
         self.project.components.append("Login")
 
+    # Every test starts with a valid bug report and only has
+    # to change the one value it is testing
     def submit(self, **changes):
         values = {
             "bugs": self.bugs,
@@ -30,6 +32,7 @@ class SubmitBugBase(unittest.TestCase):
         values.update(changes)
         return BugWorkflow.submit_bug(**values)
 
+    # this checks we get the right error and that no bug was saved
     def assert_rejected(self, message, **changes):
         count_before = len(self.bugs)
         with self.assertRaises(ValueError) as error:

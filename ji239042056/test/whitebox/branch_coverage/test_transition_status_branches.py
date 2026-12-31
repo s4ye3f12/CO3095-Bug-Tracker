@@ -3,6 +3,7 @@ import unittest
 from ji239042056.test.transition_status_base import TransitionStatusBase
 
 
+# I made these so every if in transition_status gets run
 class TestTransitionStatusBranches(TransitionStatusBase):
     """US12 - branch coverage tests for transition_status."""
 

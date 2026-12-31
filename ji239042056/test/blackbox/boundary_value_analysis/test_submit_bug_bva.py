@@ -3,6 +3,8 @@ import unittest
 from ji239042056.test.submit_bug_base import SubmitBugBase
 
 
+# Test the smallest and biggest values we allow, and the ones
+# just outside them, so we know the limits are in the right place
 class TestSubmitBugBoundaries(SubmitBugBase):
     """US11 - boundary value analysis tests for submit_bug."""
 

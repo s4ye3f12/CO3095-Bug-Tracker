@@ -5,6 +5,7 @@ from source.models import Project
 from ji239042056.test.submit_bug_base import SubmitBugBase
 
 
+# I made these so every if and loop in submit_bug gets run
 class TestSubmitBugBranches(SubmitBugBase):
     """US11 - branch coverage tests for submit_bug."""
 
