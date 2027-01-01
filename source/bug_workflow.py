@@ -3,7 +3,8 @@ import re
 from datetime import datetime, timedelta
 
 from source.constants import PRIORITIES, ROLES, SEVERITIES, STATUSES
-from source.models import Bug, now_text
+from source.models import Bug, Comment, now_text
+from source.us22_comments import MAX_LENGTH as MAX_COMMENT_LENGTH
 
 # Roles that are allowed to report a bug
 SUBMIT_ROLES = ["tester", "developer", "project manager", "admin"]
@@ -92,6 +93,46 @@ DEFAULT_PREFERENCES = {
     "min_severity": "low",
     "muted_bugs": [],
 }
+
+# Roles that are allowed to create automation rules
+RULE_ROLES = ["project manager", "admin"]
+
+# The allowed values for each condition field, None means any text
+CONDITION_FIELDS = {
+    "priority": PRIORITIES,
+    "severity": SEVERITIES,
+    "status": STATUSES,
+    "component": None,
+    "assignee": None,
+}
+
+# These compare with one value, the list operators need a list of values
+SINGLE_OPERATORS = ["==", "!="]
+LIST_OPERATORS = ["in", "not in"]
+
+# The assignee value to use in a condition when nobody has the bug
+UNASSIGNED = "unassigned"
+
+ACTION_TYPES = ["set_priority", "assign_to", "add_tag", "add_comment",
+                "notify"]
+
+# The set_priority value that moves up one level instead of to a set priority
+ESCALATE = "escalate"
+
+NOTIFY_TARGETS = ["reporter", "assignee", "watchers"]
+
+# Actions that cause another event, which can then set off more rules
+ACTION_EVENTS = {
+    "set_priority": "priority_changed",
+    "assign_to": "assigned",
+    "add_comment": "comment_added",
+}
+
+# The most rules that can run from one event, including any chained rules
+MAX_RULES_PER_EVENT = 10
+
+# The name saved in the history and on comments made by a rule
+AUTOMATION_USER = "automation"
 
 
 class BugWorkflow:
@@ -742,11 +783,247 @@ class BugWorkflow:
         return notifications
 
     @staticmethod
-    def apply_automation_rules(bug, rules, event, users):
+    def check_condition(condition):
+        # returns a clean copy of the condition if it is valid
+        field = condition.get("field")
+        operator = condition.get("operator")
+        value = condition.get("value")
+        if field not in list(CONDITION_FIELDS):
+            raise ValueError("Condition field is not valid")
+        if operator not in SINGLE_OPERATORS + LIST_OPERATORS:
+            raise ValueError("Condition operator is not valid")
+        if operator in LIST_OPERATORS:
+            if not isinstance(value, list) or not value:
+                raise ValueError("Condition needs a list of values for "
+                                 + operator)
+            choices = value
+        else:
+            choices = [value]
+
+        allowed = CONDITION_FIELDS[field]
+        for choice in choices:
+            if not isinstance(choice, str) or BugWorkflow.is_blank(choice):
+                raise ValueError("Condition value is required")
+            if allowed is not None and choice not in allowed:
+                raise ValueError("Condition value is not a valid " + field)
+        if operator in LIST_OPERATORS:
+            value = list(value)
+        return {"field": field, "operator": operator, "value": value}
+
+    @staticmethod
+    def check_action(action):
+        # returns a clean copy of the action if it is valid
+        action_type = action.get("type")
+        value = action.get("value")
+        if action_type not in ACTION_TYPES:
+            raise ValueError("Action is not valid")
+        if not isinstance(value, str) or BugWorkflow.is_blank(value):
+            raise ValueError("Action value is required")
+        value = value.strip()
+        if (action_type == "set_priority"
+                and value not in PRIORITIES + [ESCALATE]):
+            raise ValueError("Priority is not valid")
+        if action_type == "notify" and value not in NOTIFY_TARGETS:
+            raise ValueError("Notify must be reporter, assignee or watchers")
+        if action_type == "add_comment" and len(value) > MAX_COMMENT_LENGTH:
+            raise ValueError("Comment is over the character limit")
+        return {"type": action_type, "value": value}
+
+    @staticmethod
+    def create_automation_rule(user, rules, name, event, conditions, actions):
         """US18 - As a project manager, I want to create if-then automation
         rules, such as escalating priority when a deadline is breached, so that
         routine actions happen without manual effort."""
-        pass
+
+        # the user must have a working account and a suitable role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in RULE_ROLES:
+            raise ValueError("Your role cannot create automation rules")
+
+        # names must be unique (ignoring capital letters)
+        if BugWorkflow.is_blank(name):
+            raise ValueError("Rule name is required")
+        name = name.strip()
+        for existing in rules:
+            if existing["name"].lower() == name.lower():
+                raise ValueError("A rule with this name already exists")
+
+        if event not in NOTIFICATION_EVENTS:
+            raise ValueError("Event is not valid")
+        # a rule with no conditions runs every time the event happens
+        if conditions is None:
+            conditions = []
+        if not actions:
+            raise ValueError("At least one action is required")
+
+        # everything else is checked here before the rule is saved
+        rule = {"name": name,
+                "event": event,
+                "conditions": [BugWorkflow.check_condition(condition)
+                               for condition in conditions],
+                "actions": [BugWorkflow.check_action(action)
+                            for action in actions],
+                "enabled": True}
+        rules.append(rule)
+        return rule
+
+    @staticmethod
+    def conditions_met(bug, conditions):
+        # every condition has to be true
+        for condition in conditions:
+            actual = getattr(bug, condition["field"])
+            if condition["field"] == "assignee" and not actual:
+                actual = UNASSIGNED
+            if condition["operator"] in LIST_OPERATORS:
+                matches = actual in condition["value"]
+            else:
+                matches = actual == condition["value"]
+            # != and not in are the opposite of == and in
+            if condition["operator"] in ["!=", "not in"]:
+                matches = not matches
+            if not matches:
+                return False
+        return True
+
+    # The functions below return None if the action would change nothing
+
+    @staticmethod
+    def rule_priority(bug, value):
+        old = bug.priority
+        new = value
+        if value == ESCALATE:
+            # min stops this going past the highest priority
+            position = min(PRIORITIES.index(old) + 1, len(PRIORITIES) - 1)
+            new = PRIORITIES[position]
+        if new == old:
+            return None
+        bug.priority = new
+        return {"result": "Priority changed from " + old + " to " + new}
+
+    @staticmethod
+    def rule_assign(bug, username, users):
+        # the same limits as assign_bug, but it skips instead of an error so
+        # that the other actions still happen
+        person = users.get(username)
+        if person is None or person.role != "developer":
+            return None
+        if not person.active or person.locked:
+            return None
+        if bug.status in FINISHED_STATUSES or bug.assignee == username:
+            return None
+        bug.assignee = username
+        return {"result": "Assigned to " + username}
+
+    @staticmethod
+    def rule_tag(bug, tag):
+        for existing in bug.tags:
+            if existing.lower() == tag.lower():
+                return None
+        bug.tags.append(tag)
+        return {"result": "Tag added: " + tag}
+
+    @staticmethod
+    def rule_comment(bug, text):
+        # closed bugs cannot have new comments (US22)
+        if bug.status == "Closed":
+            return None
+        comment_id = bug.bug_id + "-C" + str(len(bug.comments) + 1)
+        bug.comments.append(Comment(comment_id, AUTOMATION_USER, text))
+        return {"result": "Comment added: " + text}
+
+    @staticmethod
+    def rule_notify(bug, target, event, users):
+        # makes the same dictionaries as US17, nothing is sent
+        if target == "watchers":
+            usernames = bug.watchers
+        else:
+            usernames = [getattr(bug, target)]
+        message = (bug.bug_id + " (" + bug.title + ") "
+                   + EVENT_MESSAGES[event])
+        notifications = []
+        for username in usernames:
+            person = users.get(username)
+            if person is None or not person.active or person.locked:
+                continue
+            if BugWorkflow.can_see_bug(bug, person):
+                notifications.append({"recipient": username,
+                                      "bug_id": bug.bug_id,
+                                      "event": event,
+                                      "message": message,
+                                      "created_at": now_text()})
+        if not notifications:
+            return None
+        return {"result": "Notifications created for " + target + ": "
+                          + str(len(notifications)),
+                "notifications": notifications}
+
+    @staticmethod
+    def run_action(bug, action, event, users):
+        value = action["value"]
+        if action["type"] == "set_priority":
+            return BugWorkflow.rule_priority(bug, value)
+        if action["type"] == "assign_to":
+            return BugWorkflow.rule_assign(bug, value, users)
+        if action["type"] == "add_tag":
+            return BugWorkflow.rule_tag(bug, value)
+        if action["type"] == "add_comment":
+            return BugWorkflow.rule_comment(bug, value)
+        return BugWorkflow.rule_notify(bug, value, event, users)
+
+    @staticmethod
+    def apply_automation_rules(bug, rules, event, users):
+        """US18 - Run every enabled rule for an event and return a list of
+        what was applied. Changes made by a rule can set off more rules."""
+
+        if bug is None:
+            raise ValueError("Bug not found")
+        if event not in NOTIFICATION_EVENTS:
+            raise ValueError("Event is not valid")
+
+        applied = []
+        # a rule's name is saved here so it can only run once for this event
+        already_run = []
+        events = [event]
+        while events:
+            current = events.pop(0)
+            for rule in rules:
+                if not rule["enabled"] or rule["event"] != current:
+                    continue
+                if rule["name"] in already_run:
+                    continue
+                if not BugWorkflow.conditions_met(bug, rule["conditions"]):
+                    continue
+                # this is saved so it is clear why the other rules didn't run
+                if len(already_run) >= MAX_RULES_PER_EVENT:
+                    bug.history.append({"action": "Automation stopped at the "
+                                                  "limit of "
+                                                  + str(MAX_RULES_PER_EVENT)
+                                                  + " rules",
+                                        "user": AUTOMATION_USER,
+                                        "time": now_text()})
+                    return applied
+                already_run.append(rule["name"])
+
+                for action in rule["actions"]:
+                    outcome = BugWorkflow.run_action(bug, action, current,
+                                                     users)
+                    if outcome is None:
+                        continue
+                    bug.history.append({"action": outcome["result"],
+                                        "user": AUTOMATION_USER,
+                                        "time": now_text(),
+                                        "rule": rule["name"]})
+                    entry = {"rule": rule["name"], "action": action["type"]}
+                    entry.update(outcome)
+                    applied.append(entry)
+                    if action["type"] in ACTION_EVENTS:
+                        events.append(ACTION_EVENTS[action["type"]])
+        return applied
 
     @staticmethod
     def generate_summary_report(bugs, user, date_from=None, date_to=None,
