@@ -1,0 +1,31 @@
+# US33 - Category partition spec for manage_component
+
+Parameters:
+    User role:
+        not a manager.              [error]
+        manager of this project.
+        manager of another project. [error]
+        admin.
+
+    Project:
+        not found.                  [error]
+        exists.
+
+    Component name:
+        empty.                      [error]
+        given.
+
+    Action:
+        add.                        [property Add]
+        delete.                     [property Delete]
+        something else.             [error]
+
+    Component already in project:
+        yes.                        [if Add] [error]
+        no.                         [if Add]
+
+    Component to delete:
+        not found.                  [if Delete] [error]
+        the only component.         [if Delete] [error]
+        has open bugs.              [if Delete] [error]
+        can be deleted.             [if Delete]

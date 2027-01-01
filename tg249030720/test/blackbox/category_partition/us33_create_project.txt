@@ -1,0 +1,16 @@
+# US33 - Category partition spec for create_project
+
+Parameters:
+    User role:
+        not a manager.          [error]
+        project manager.
+        admin.
+
+    Project name length:
+        under 3.                [error]
+        3 to 40.
+        over 40.                [error]
+
+    Name already used:
+        yes.                    [error]
+        no.
