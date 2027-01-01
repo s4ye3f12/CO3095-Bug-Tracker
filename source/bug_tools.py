@@ -23,7 +23,7 @@ class BugTools:
         if bug.private == make_private:
             raise ValueError("The bug is already set like that")
         if make_private and len(reason.strip()) < 5:
-            raise ValueError("Please give a reason of at least 8 characters")
+            raise ValueError("Please give a reason of at least 5 characters")
 
         bug.history.append({"user": user.username, "field": "private",
                             "old": bug.private, "new": make_private})
