@@ -1,0 +1,36 @@
+# US37 - Category partition spec for manage_tag
+
+Parameters:
+    User:
+        not logged in.          [error]
+        logged in.
+
+    Bug status:
+        closed.                 [error]
+        not closed.
+
+    Action:
+        add.                    [property Add]
+        remove.                 [property Remove]
+        something else.         [error]
+
+    Tag length:
+        under 2.                [if Add] [error]
+        2 to 20.                [if Add]
+        over 20.                [if Add] [error]
+
+    Tag letters:
+        has capitals.           [if Add] [error]
+        lowercase.              [if Add]
+
+    Tag already on the bug:
+        yes.                    [if Add] [error]
+        no.                     [if Add]
+
+    Number of tags:
+        5.                      [if Add] [error]
+        fewer than 5.           [if Add]
+
+    Tag to remove:
+        not on the bug.         [if Remove] [error]
+        on the bug.             [if Remove]
