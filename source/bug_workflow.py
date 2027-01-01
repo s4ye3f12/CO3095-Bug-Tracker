@@ -69,6 +69,30 @@ LINK_ACTIONS = {
     "related": ("Linked as related to ", "Linked as related to "),
 }
 
+# The events that can create a notification and the text for each one
+EVENT_MESSAGES = {
+    "created": "was created",
+    "status_changed": "has a new status",
+    "assigned": "was assigned",
+    "comment_added": "has a new comment",
+    "priority_changed": "has a new priority",
+    "deadline_overdue": "is past its deadline",
+    "resolved": "was resolved",
+}
+NOTIFICATION_EVENTS = list(EVENT_MESSAGES)
+
+# These events always notify for serious bugs, unless everything is muted
+IMPORTANT_EVENTS = ["deadline_overdue", "assigned"]
+SERIOUS_SEVERITIES = ["high", "critical"]
+
+# Used for any preference a watcher has not set
+DEFAULT_PREFERENCES = {
+    "mute_all": False,
+    "events": NOTIFICATION_EVENTS,
+    "min_severity": "low",
+    "muted_bugs": [],
+}
+
 
 class BugWorkflow:
     """User stories US11, US12, US13, US14, US15, US16, US17, US18, US20 and
@@ -633,11 +657,89 @@ class BugWorkflow:
     # Sprint 3
 
     @staticmethod
-    def manage_notifications(bug, user, event, preferences):
+    def read_preferences(preferences, username):
+        # fills in the defaults for anything the watcher has not set
+        settings = dict(DEFAULT_PREFERENCES)
+        settings.update(preferences.get(username, {}))
+        if settings["min_severity"] not in SEVERITIES:
+            raise ValueError("Minimum severity is not valid for " + username)
+        for event in settings["events"]:
+            if event not in NOTIFICATION_EVENTS:
+                raise ValueError("Enabled events are not valid for "
+                                 + username)
+        return settings
+
+    @staticmethod
+    def can_be_notified(bug, user, watcher):
+        # watcher is None if their account is not in the users dictionary
+        if watcher is None or watcher.username == user.username:
+            return False
+        if not watcher.active or watcher.locked:
+            return False
+        return BugWorkflow.can_see_bug(bug, watcher)
+
+    @staticmethod
+    def wants_notification(bug, event, settings):
+        if settings["mute_all"]:
+            return False
+        # this is before the other preferences because it overrides them
+        if bug.severity in SERIOUS_SEVERITIES and event in IMPORTANT_EVENTS:
+            return True
+        if bug.bug_id in settings["muted_bugs"]:
+            return False
+        if event not in settings["events"]:
+            return False
+        # SEVERITIES goes from low to critical, so the positions can be compared
+        return (SEVERITIES.index(bug.severity)
+                >= SEVERITIES.index(settings["min_severity"]))
+
+    @staticmethod
+    def manage_notifications(bug, user, event, preferences, users):
         """US17 - As a team member, I want notifications about bugs I am
         watching based on my preferences so that I do not have to keep checking
         for updates."""
-        pass
+
+        if bug is None:
+            raise ValueError("Bug not found")
+
+        # the user who caused the event must have a working account
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+
+        if event not in NOTIFICATION_EVENTS:
+            raise ValueError("Event is not valid")
+
+        # preferences is a dictionary of username to that user's settings
+        if preferences is None:
+            preferences = {}
+
+        time = now_text()
+        message = (bug.bug_id + " (" + bug.title + ") "
+                   + EVENT_MESSAGES[event])
+        notifications = []
+        for username in bug.watchers:
+            if not BugWorkflow.can_be_notified(bug, user,
+                                               users.get(username)):
+                continue
+            settings = BugWorkflow.read_preferences(preferences, username)
+            if BugWorkflow.wants_notification(bug, event, settings):
+                notifications.append({"recipient": username,
+                                      "bug_id": bug.bug_id,
+                                      "event": event,
+                                      "message": message,
+                                      "created_at": time})
+
+        # the history only changes if somebody was notified
+        if notifications:
+            bug.history.append({"action": "Notifications created for " + event
+                                          + ": " + str(len(notifications)),
+                                "user": user.username,
+                                "time": time})
+        return notifications
 
     @staticmethod
     def apply_automation_rules(bug, rules, event, users):
