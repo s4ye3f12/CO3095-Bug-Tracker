@@ -16,7 +16,32 @@ class BugTools:
     def manage_tag(bug, user, action, tag):
         """US37 - As a team member, I want to tag bugs so that I can group
         them in my own way."""
-        pass
+        if user is None or not user.active:
+            raise ValueError("You must be logged in")
+        if bug.status == "Closed":
+            raise ValueError("You can't tag a closed bug")
+        tag = tag.strip()
+
+        if action == "add":
+            if len(tag) < 2 or len(tag) > 20:
+                raise ValueError("Tag must be 2 to 20 characters")
+            if tag != tag.lower():
+                raise ValueError("Tags must be lowercase")
+            if tag in bug.tags:
+                raise ValueError("The bug already has this tag")
+            if len(bug.tags) >= 5:
+                raise ValueError("A bug can have at most 5 tags")
+            bug.tags.append(tag)
+
+        elif action == "remove":
+            if tag not in bug.tags:
+                raise ValueError("The bug does not have this tag")
+            bug.tags.remove(tag)
+
+        else:
+            raise ValueError("Action must be add or remove")
+
+        return bug.tags
 
     @staticmethod
     def verify_bug(bug, user, result, notes):
