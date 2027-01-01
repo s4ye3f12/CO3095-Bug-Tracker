@@ -4,6 +4,8 @@ from source.bug_workflow import BugWorkflow
 from ji239042056.test.assign_bug_base import AssignBugBase
 
 
+# I made these so each group of similar inputs gets tested, because if one
+# value in a group works then the rest should too
 class TestAssignBugEquivalence(AssignBugBase):
     """US13 - equivalence partitioning tests for assign_bug."""
 

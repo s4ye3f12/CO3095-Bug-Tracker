@@ -4,6 +4,8 @@ from source.bug_workflow import MAX_WORKLOAD
 from ji239042056.test.assign_bug_base import AssignBugBase
 
 
+# I made these to test around the workload limit, since that is where a
+# mistake like using > instead of >= would show up
 class TestAssignBugBoundaries(AssignBugBase):
     """US13 - boundary value analysis tests for assign_bug."""
 

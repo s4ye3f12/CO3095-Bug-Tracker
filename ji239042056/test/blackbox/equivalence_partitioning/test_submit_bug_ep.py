@@ -4,6 +4,8 @@ from source.models import Project
 from ji239042056.test.submit_bug_base import SubmitBugBase
 
 
+# These make sure every input is tested with values that should work and values
+# that should be rejected
 class TestSubmitBugEquivalence(SubmitBugBase):
     """US11 - equivalence partitioning tests for submit_bug."""
 

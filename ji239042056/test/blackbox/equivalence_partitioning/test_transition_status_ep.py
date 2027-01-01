@@ -4,6 +4,7 @@ from source.bug_workflow import BugWorkflow
 from ji239042056.test.transition_status_base import TransitionStatusBase
 
 
+# Each kind of good and bad input is tested when a bug moves
 class TestTransitionStatusEquivalence(TransitionStatusBase):
     """US12 - equivalence partitioning tests for transition_status."""
 
@@ -61,6 +62,7 @@ class TestTransitionStatusEquivalence(TransitionStatusBase):
             ("Resolved", "Closed", ["tester", "project manager", "admin"]),
             ("Resolved", "Reopened", ["tester", "project manager", "admin"]),
         ]
+        # this tries every role on each move, so we see who can and can't do it
         for start, new_status, allowed in cases:
             for role in ["team member", "tester", "developer",
                          "project manager", "admin"]:

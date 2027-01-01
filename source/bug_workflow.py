@@ -1,7 +1,8 @@
 import os
 import re
+from datetime import datetime, timedelta
 
-from source.constants import PRIORITIES, SEVERITIES, STATUSES
+from source.constants import PRIORITIES, ROLES, SEVERITIES, STATUSES
 from source.models import Bug, now_text
 
 # Roles that are allowed to report a bug
@@ -35,8 +36,7 @@ TRANSITION_ROLES = {
 # Roles that are allowed to run the automatic assignment
 ASSIGN_ROLES = ["project manager", "admin"]
 
-# Bugs with these statuses need no more work, so they cannot be assigned and
-# do not count towards a developer's workload
+# Finished bugs cannot be assigned and do not count towards workload
 FINISHED_STATUSES = ["Resolved", "Closed"]
 
 # Bugs with these priorities can be assigned even if every developer is full
@@ -45,6 +45,15 @@ HIGH_PRIORITIES = ["high", "urgent"]
 # The most unfinished bugs a developer should have at once
 MAX_WORKLOAD = 5
 
+# Roles that are allowed to set a deadline
+DEADLINE_ROLES = ["project manager", "admin"]
+
+# How many days each priority gets before the bug should be resolved
+DEADLINE_DAYS = {"urgent": 1, "high": 3, "medium": 7, "low": 14}
+
+# Roles that are allowed to see every private bug
+PRIVATE_ROLES = ["project manager", "admin"]
+
 
 class BugWorkflow:
     """User stories US11, US12, US13, US14, US15, US16, US17, US18, US20 and
@@ -52,6 +61,7 @@ class BugWorkflow:
 
     # Sprint 1
 
+    # I made this so I don't repeat the same empty check for every field
     @staticmethod
     def is_blank(text):
         # True if nothing was entered, or only spaces
@@ -59,7 +69,8 @@ class BugWorkflow:
 
     @staticmethod
     def next_bug_id(bugs):
-        # IDs are text (BUG-1, BUG-2...) so they stay the same in the JSON file
+        # IDs are text (BUG-1, BUG-2 etc) so they stay the same in the JSON file
+        # this keeps counting up until it finds an ID that isn't taken
         number = len(bugs) + 1
         while "BUG-" + str(number) in bugs:
             number = number + 1
@@ -190,6 +201,7 @@ class BugWorkflow:
             bug.resolved_at = time
             entry["resolution"] = resolution.strip()
         elif new_status == "Reopened":
+            # this clears the old date because the bug isn't fixed anymore
             bug.resolved_at = None
         bug.history.append(entry)
         bug.status = new_status
@@ -214,8 +226,7 @@ class BugWorkflow:
 
     @staticmethod
     def count_workload(username, bug, bugs):
-        # counts the developer's unfinished bugs and how many of those are
-        # high priority, leaving out the bug that is being assigned
+        # counts their other unfinished bugs and how many are high priority
         workload = 0
         high_priority = 0
         for other in bugs.values():
@@ -268,6 +279,7 @@ class BugWorkflow:
             ranking.append((workload, high_priority, username.lower(),
                             username))
         best = min(ranking)
+        # nobody gets overloaded, but high and urgent bugs still go through
         if best[0] >= MAX_WORKLOAD and bug.priority not in HIGH_PRIORITIES:
             raise ValueError("Every suitable developer is at the maximum "
                              "workload")
@@ -283,11 +295,186 @@ class BugWorkflow:
     # Sprint 2
 
     @staticmethod
+    def read_date(text, name):
+        # a date without a time means the end of that day
+        try:
+            if len(text) == 10:
+                text = text + "T23:59:59"
+            return datetime.strptime(text, "%Y-%m-%dT%H:%M:%S")
+        except (TypeError, ValueError):
+            raise ValueError(name + " is not a valid date")
+
+    @staticmethod
+    def default_deadline(bug):
+        # None if the bug's priority does not have a default
+        if bug.priority not in DEADLINE_DAYS:
+            return None
+        created = BugWorkflow.read_date(bug.created_at, "Created date")
+        return created + timedelta(days=DEADLINE_DAYS[bug.priority])
+
+    # I made this so every bug has a deadline even if nobody has set one
+    @staticmethod
+    def get_deadline(bug):
+        deadline = getattr(bug, "deadline", None)
+        if deadline is None:
+            return BugWorkflow.default_deadline(bug)
+        return BugWorkflow.read_date(deadline, "Deadline")
+
+    @staticmethod
     def set_deadline(bug, user, deadline, reason):
         """US14 - As a project manager, I want each bug to have a
         priority-based resolution deadline and be flagged when near or past it
         so that overdue bugs do not go unnoticed."""
-        pass
+
+        if bug is None:
+            raise ValueError("Bug not found")
+
+        # the user must have a working account and a suitable role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in DEADLINE_ROLES:
+            raise ValueError("Your role cannot set deadlines")
+
+        if bug.status in FINISHED_STATUSES:
+            raise ValueError("Deadline cannot be set when the bug is "
+                             + bug.status)
+
+        # leaving the deadline as None goes back to the default
+        default = BugWorkflow.default_deadline(bug)
+        if deadline is None:
+            new_deadline = default
+        else:
+            new_deadline = BugWorkflow.read_date(deadline, "Deadline")
+        if new_deadline is None:
+            raise ValueError("There is no default deadline for this priority")
+
+        time = now_text()
+        if new_deadline < BugWorkflow.read_date(time, "Current date"):
+            raise ValueError("Deadline cannot be in the past")
+        if new_deadline != default and BugWorkflow.is_blank(reason):
+            raise ValueError("Reason is required to change the default "
+                             "deadline")
+
+        # everything is valid, so record the change and update the bug
+        deadline_text = new_deadline.isoformat(timespec="seconds")
+        entry = {"action": "Deadline set to " + deadline_text,
+                 "user": user.username,
+                 "time": time}
+        if not BugWorkflow.is_blank(reason):
+            entry["reason"] = reason.strip()
+        bug.history.append(entry)
+        bug.deadline = deadline_text
+        return bug
+
+    @staticmethod
+    def check_deadline_status(bug, now, warning_ratio):
+        """US14 - Return "No deadline", "On track", "Due soon", "Overdue" or
+        "Completed" for a bug at the given time."""
+
+        if bug is None:
+            raise ValueError("Bug not found")
+        # True and False count as numbers in Python, so they are ruled out
+        if (isinstance(warning_ratio, bool)
+                or not isinstance(warning_ratio, (int, float))
+                or not 0 <= warning_ratio <= 1):
+            raise ValueError("Warning ratio must be a number from 0 to 1")
+        current = BugWorkflow.read_date(now, "Current date")
+
+        if bug.status in FINISHED_STATUSES:
+            return "Completed"
+        deadline = BugWorkflow.get_deadline(bug)
+        if deadline is None:
+            return "No deadline"
+
+        created = BugWorkflow.read_date(bug.created_at, "Created date")
+        if current < created:
+            raise ValueError("Current date is before the bug was created")
+        if current > deadline:
+            return "Overdue"
+        # this flags the bug once enough of its time has been used
+        if current - created > (deadline - created) * warning_ratio:
+            return "Due soon"
+        return "On track"
+
+    # I made this so private bugs stay hidden, US35 will have the full version
+    @staticmethod
+    def can_see_bug(bug, user):
+        if not bug.private or user.role in PRIVATE_ROLES:
+            return True
+        return user.username in [bug.reporter, bug.assignee]
+
+    @staticmethod
+    def read_choices(value, allowed, name):
+        # turns one value or a list into a list, None means no filter
+        if value is None:
+            return None
+        choices = value if isinstance(value, list) else [value]
+        if not choices:
+            raise ValueError(name + " list is empty")
+        for choice in choices:
+            if choice not in allowed:
+                raise ValueError(name + " is not valid")
+        return choices
+
+    @staticmethod
+    def read_date_range(date_from, date_to):
+        start = None
+        end = None
+        if date_from is not None:
+            start = BugWorkflow.read_date(date_from, "From date")
+            # read_date gives the end of the day, but this needs the start
+            if len(date_from) == 10:
+                start = start.replace(hour=0, minute=0, second=0)
+        if date_to is not None:
+            end = BugWorkflow.read_date(date_to, "To date")
+        if start is not None and end is not None and start > end:
+            raise ValueError("From date cannot be after the to date")
+        return start, end
+
+    @staticmethod
+    def matches_choices(value, choices):
+        return choices is None or value in choices
+
+    @staticmethod
+    def matches_assignee(bug, assignee):
+        if assignee is None:
+            return True
+        name = assignee.strip().lower()
+        if BugWorkflow.is_blank(bug.assignee):
+            return name == "unassigned"
+        return bug.assignee.lower() == name
+
+    @staticmethod
+    def matches_dates(bug, start, end):
+        if start is None and end is None:
+            return True
+        created = BugWorkflow.read_date(bug.created_at, "Created date")
+        if start is not None and created < start:
+            return False
+        return end is None or created <= end
+
+    @staticmethod
+    def matches_keyword(bug, keyword):
+        if BugWorkflow.is_blank(keyword):
+            return True
+        keyword = keyword.strip().lower()
+        texts = [bug.title, bug.description]
+        for comment in bug.comments:
+            texts.append(comment.text)
+        for text in texts:
+            if keyword in text.lower():
+                return True
+        return False
+
+    @staticmethod
+    def newest_first(bugs):
+        # if the times are the same, the length puts BUG-2 before BUG-10
+        by_id = sorted(bugs, key=lambda bug: (len(bug.bug_id), bug.bug_id))
+        return sorted(by_id, key=lambda bug: bug.created_at, reverse=True)
 
     @staticmethod
     def search_bugs(bugs, user, status=None, severity=None, assignee=None,
@@ -295,7 +482,37 @@ class BugWorkflow:
         """US15 - As a developer, I want to search and filter bugs by status,
         severity, assignee, date range and keyword so that I can quickly find
         relevant bugs."""
-        pass
+
+        # the user must have a working account and a real role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in ROLES:
+            raise ValueError("Your role cannot search bugs")
+
+        # check every filter before searching
+        statuses = BugWorkflow.read_choices(status, STATUSES, "Status")
+        severities = BugWorkflow.read_choices(severity, SEVERITIES, "Severity")
+        if assignee is not None and BugWorkflow.is_blank(assignee):
+            raise ValueError("Assignee cannot be blank")
+        start, end = BugWorkflow.read_date_range(date_from, date_to)
+
+        # a bug has to match every filter to be added
+        results = []
+        for bug in bugs.values():
+            if not BugWorkflow.can_see_bug(bug, user):
+                continue
+            if (BugWorkflow.matches_choices(bug.status, statuses)
+                    and BugWorkflow.matches_choices(bug.severity, severities)
+                    and BugWorkflow.matches_assignee(bug, assignee)
+                    and BugWorkflow.matches_dates(bug, start, end)
+                    and BugWorkflow.matches_keyword(bug, keyword)):
+                results.append(bug)
+
+        return BugWorkflow.newest_first(results)
 
     @staticmethod
     def link_bugs(bugs, user, bug_id, other_id, link_type):

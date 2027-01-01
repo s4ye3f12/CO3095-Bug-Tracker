@@ -3,6 +3,8 @@ import unittest
 from ji239042056.test.transition_status_base import TransitionStatusBase
 
 
+# Test the shortest text we allow and how many steps a bug can
+# move at once, which should only ever be one
 class TestTransitionStatusBoundaries(TransitionStatusBase):
     """US12 - boundary value analysis tests for transition_status."""
 

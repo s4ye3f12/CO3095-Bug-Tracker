@@ -28,6 +28,8 @@ class TestTransitionStatusStates(TransitionStatusBase):
 
     # Technique: state transition testing - all 19 invalid transitions
     def test_invalid_transitions(self):
+        # this tries every pair of statuses and skips the valid ones, so all
+        # the moves that are left should be rejected
         for start in STATUSES:
             for end in STATUSES:
                 if (start, end) in VALID_MOVES:
