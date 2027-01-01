@@ -1,0 +1,24 @@
+# US31 - Category partition spec for login
+
+Parameters:
+    Username:
+        missing.                [error]
+        empty or spaces.        [error]
+        unknown.                [error]
+        known.                  [property Known]
+
+    Password:
+        empty.                  [error]
+        wrong.                  [if Known] [property Wrong]
+        correct.                [if Known]
+
+Environments:
+    Account state:
+        active.                 [if Known]
+        deactivated.            [if Known] [single]
+        locked.                 [if Known] [single]
+
+    Failed attempts before:
+        none.                   [if Wrong]
+        one.                    [if Wrong]
+        two.                    [if Wrong]
