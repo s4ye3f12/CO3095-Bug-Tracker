@@ -1,0 +1,25 @@
+# US35 - Category partition spec for set_private
+
+Parameters:
+    User:
+        not logged in.          [error]
+        not a manager.          [error]
+        a manager.
+
+    Bug ID:
+        not a positive number.  [error]
+        not found.              [error]
+        found.
+
+    Bug status:
+        closed.                 [error]
+        not closed.
+
+    Change:
+        same as now.            [error]
+        make private.           [property Private]
+        make public.
+
+    Reason:
+        under 5 characters.     [if Private] [error]
+        5 or more characters.   [if Private]

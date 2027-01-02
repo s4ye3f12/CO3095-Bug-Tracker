@@ -1,0 +1,21 @@
+# US35 - Category partition spec for can_access_bug
+
+Parameters:
+    User:
+        not logged in.          [error]
+        logged in.
+
+    Action:
+        something else.         [error]
+        view.
+        comment.                [single]
+
+    Bug:
+        normal.
+        private.                [property Private]
+
+    Who the user is:
+        a manager.              [if Private]
+        the reporter.           [if Private]
+        the assigned developer. [if Private]
+        someone else.           [if Private]

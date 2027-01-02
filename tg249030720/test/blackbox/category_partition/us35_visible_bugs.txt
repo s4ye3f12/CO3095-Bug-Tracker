@@ -1,0 +1,14 @@
+# US35 - Category partition spec for visible_bugs
+
+Parameters:
+    Number of bugs:
+        none.                   [single]
+        one or more.
+
+    Private bugs in the list:
+        none.
+        some.                   [property HasPrivate]
+
+    User can see private bugs:
+        yes.                    [if HasPrivate]
+        no.                     [if HasPrivate]
