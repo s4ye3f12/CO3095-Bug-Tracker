@@ -1,0 +1,62 @@
+# US11 - Category partition spec for submit_bug
+
+Parameters:
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        cannot submit bugs.                  [error]
+        can submit bugs.
+
+    Project:
+        not found.                           [error]
+        exists.
+
+    Title:
+        blank.                               [error]
+        over 100 characters.                 [error]
+        already used in this project.        [error]
+        already used in another project.     [single]
+        new.
+
+    Description:
+        blank.                               [error]
+        given.
+
+    Reproduction steps:
+        blank.                               [error]
+        given.
+
+    Severity:
+        not in the list.                     [error]
+        in the list.
+
+    Priority:
+        not in the list.                     [error]
+        in the list.
+
+    Component:
+        not in the project.                  [error]
+        in the project.
+
+    Version:
+        wrong format.                        [error]
+        empty.
+        two parts.
+        three parts.
+
+    Attachments:
+        type not allowed.                    [error]
+        empty file.                          [error]
+        over 5 MB.                           [error]
+        several.                             [single]
+        none.
+        one.
+
+Environments:
+    Next bug ID:
+        already taken.                       [single]
+        free.

@@ -1,0 +1,38 @@
+# US14 - Category partition spec for set_deadline
+
+Parameters:
+    Bug:
+        not found.                           [error]
+        exists.
+
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        cannot set deadlines.                [error]
+        can set deadlines.
+
+    Bug status:
+        Resolved or Closed.                  [error]
+        unfinished.
+
+    Bug priority:
+        no default, and no deadline given.   [error]
+        no default, but a deadline is given. [single]
+        has a default.
+
+    Deadline:
+        not a date.                          [error]
+        in the past.                         [error]
+        none.                                [property Default]
+        same as the default.                 [property Default]
+        date only.                           [property Changed]
+        date and time.                       [property Changed]
+
+    Reason:
+        blank when it is needed.             [if Changed] [error]
+        blank.                               [if Default]
+        given.

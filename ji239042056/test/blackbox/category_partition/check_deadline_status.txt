@@ -1,0 +1,31 @@
+# US14 - Category partition spec for check_deadline_status
+
+Parameters:
+    Bug:
+        not found.                           [error]
+        exists.
+
+    Warning ratio:
+        not a number.                        [error]
+        True or False.                       [error]
+        below 0.                             [error]
+        above 1.                             [error]
+        exactly 0.                           [single]
+        exactly 1.                           [single]
+        between 0 and 1.
+
+    Current date:
+        not a date.                          [error]
+        before the bug was created.          [error]
+        before the warning point.
+        after the warning point.
+        after the deadline.
+
+    Bug status:
+        Resolved or Closed.                  [single]
+        unfinished.
+
+    Deadline:
+        none.                                [single]
+        set by a manager.
+        from the priority.

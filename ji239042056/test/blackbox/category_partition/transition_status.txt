@@ -1,0 +1,40 @@
+# US12 - Category partition spec for transition_status
+
+Parameters:
+    Bug:
+        not found.                           [error]
+        exists.
+
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    Current status:
+        Open.                                [property Ready]
+        In Progress.                         [property Started]
+        Resolved.                            [property Fixed]
+        Closed.                              [property Finished]
+        Reopened.                            [property Ready]
+
+    New status:
+        not in the list.                     [error]
+        same as the current status.          [error]
+        skips a step.                        [error]
+        In Progress.                         [if Ready] [property Start]
+        Resolved.                            [if Started] [property Resolve]
+        Closed.                              [if Fixed]
+        Reopened.                            [if Fixed || Finished]
+
+    User role:
+        not allowed to make this move.       [error]
+        allowed to make this move.
+
+    Assignee:
+        nobody.                              [if Start] [error]
+        given.                               [if Start]
+
+    Resolution:
+        blank.                               [if Resolve] [error]
+        given.                               [if Resolve]

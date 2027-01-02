@@ -1,0 +1,45 @@
+# US18 - Category partition spec for create_automation_rule
+
+Parameters:
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        cannot create rules.                 [error]
+        can create rules.
+
+    Rule name:
+        blank.                               [error]
+        already used.                        [error]
+        new.
+
+    Event:
+        not in the list.                     [error]
+        in the list.
+
+    Conditions:
+        field is not valid.                  [error]
+        operator is not valid.               [error]
+        value is blank.                      [error]
+        value is not allowed for the field.  [error]
+        list operator without a list.        [error]
+        none.
+        compares with one value.
+        compares with a list.
+
+    Actions:
+        none.                                [error]
+        type is not valid.                   [error]
+        value is blank.                      [error]
+        priority is not valid.               [error]
+        notify target is not valid.          [error]
+        comment is over 500 characters.      [error]
+        several.                             [single]
+        set_priority.
+        assign_to.
+        add_tag.
+        add_comment.
+        notify.

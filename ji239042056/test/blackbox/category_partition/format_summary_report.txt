@@ -1,0 +1,18 @@
+# US20 - Category partition spec for format_summary_report
+
+Parameters:
+    Date range:
+        none.
+        both dates.
+
+    Groups:
+        status.
+        severity and status.
+
+    Average resolution time:
+        not available.
+        available.
+
+    Skipped bugs:
+        one or more.                         [single]
+        none.
