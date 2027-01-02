@@ -1,0 +1,22 @@
+# US38 - Category partition spec for verify_bug
+
+Parameters:
+    User:
+        not logged in.              [error]
+        not a tester.               [error]
+        assigned to the bug.        [error]
+        a tester.
+        an admin.
+
+    Bug status:
+        not resolved.               [error]
+        resolved.
+
+    Result:
+        something else.             [error]
+        pass.
+        fail.
+
+    Test notes:
+        under 10 characters.        [error]
+        10 or more characters.

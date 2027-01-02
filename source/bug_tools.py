@@ -1,3 +1,6 @@
+from source.models import Comment
+
+
 class BugTools:
     """User stories US35, US37, US38 and US39."""
 
@@ -22,7 +25,29 @@ class BugTools:
     def verify_bug(bug, user, result, notes):
         """US38 - As a tester, I want to verify a resolved bug before it's
         closed so that no fix goes unchecked."""
-        pass
+        if user is None or not user.active:
+            raise ValueError("You must be logged in")
+        if user.role != "tester" and user.role != "admin":
+            raise ValueError("Only testers can verify bugs")
+        if user.username == bug.assignee:
+            raise ValueError(
+                "You can't verify your own fix" # testers can't check a fix they made themselves
+            )
+        if bug.status != "Resolved":
+            raise ValueError("Only resolved bugs can be verified")
+        if result != "pass" and result != "fail":
+            raise ValueError("Result must be pass or fail")
+        if len(notes.strip()) < 10:
+            raise ValueError("Test notes must be at least 10 characters")
+
+        comment = Comment(len(bug.comments) + 1, user.username, notes.strip())
+        bug.comments.append(comment)
+
+        if result == "pass":  # pass closes the bug, fail sends it back to the same developer
+            bug.status = "Closed"
+        else:
+            bug.status = "In Progress"
+        return bug.status
 
     @staticmethod
     def merge_bugs(bugs, user, duplicate_id, original_id):
