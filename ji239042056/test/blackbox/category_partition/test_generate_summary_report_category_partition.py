@@ -57,7 +57,7 @@ class TestGenerateSummaryCategoryPartition(SummaryReportBase):
         report = self.report()
         self.assertEqual(report["totals"],
                          {"total": 0, "open": 0, "resolved": 0,
-                                            "average_hours": None})
+                          "average_hours": None})
         self.assertEqual(report["skipped"], 0)
 
     # Technique: category partition - frame 7 <error>, Group by = not in the

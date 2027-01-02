@@ -78,6 +78,25 @@ class TestDeadlineBoundaries(DeadlineBase):
                 self.assertEqual(self.status_at(day + "T09:00:01"),
                                  "Overdue")
 
+    # Technique: boundary value analysis - low, mid-range and high warning
+    # ratios inside the limits 0 to 1, checked when 3.5 of 7 days are used
+    def test_warning_ratio_low_mid_range_and_high(self):
+        cases = [(0.1, "Due soon"), (0.5, "On track"), (0.9, "On track")]
+        for ratio, expected in cases:
+            with self.subTest(ratio=ratio):
+                self.assertEqual(self.status_at("2026-01-04T21:00:00", ratio),
+                                 expected)
+
+    # Technique: boundary value analysis - low, mid-range and high times
+    # between the creation and the deadline
+    def test_time_low_mid_range_and_high(self):
+        cases = [("2026-01-02T09:00:00", "On track"),
+                 ("2026-01-05T09:00:00", "Due soon"),
+                 ("2026-01-07T09:00:00", "Due soon")]
+        for now, expected in cases:
+            with self.subTest(now=now):
+                self.assertEqual(self.status_at(now), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

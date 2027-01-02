@@ -82,6 +82,14 @@ class TestSearchBugsBoundaries(SearchBugsBase):
         self.assert_rejected("Severity list is empty", severity=[])
         self.assert_found([bug], status=["Open"], severity=["high"])
 
+    # Technique: boundary value analysis - low, mid-range and high dates
+    # inside a range of one month
+    def test_dates_low_mid_range_and_high(self):
+        self.check_created([("2026-01-05T12:00:00", True),
+                            ("2026-01-16T12:00:00", True),
+                            ("2026-01-27T12:00:00", True)],
+                           date_from="2026-01-01", date_to="2026-01-31")
+
 
 if __name__ == "__main__":
     unittest.main()

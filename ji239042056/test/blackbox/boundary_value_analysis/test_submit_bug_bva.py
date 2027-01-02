@@ -78,6 +78,24 @@ class TestSubmitBugBoundaries(SubmitBugBase):
     def test_no_attachments(self):
         self.assertEqual(self.submit(attachments=[]).attachments, [])
 
+    # Technique: boundary value analysis - low, mid-range and high title
+    # lengths inside the limits 1 to 100
+    def test_title_low_mid_range_and_high(self):
+        for length in [10, 50, 90]:
+            with self.subTest(length=length):
+                title = "a" * length
+                self.assertEqual(self.submit(title=title).title, title)
+
+    # Technique: boundary value analysis - low, mid-range and high sizes
+    # inside the limits 1 byte to 5 MB
+    def test_attachment_low_mid_range_and_high(self):
+        for number, size in enumerate([500000, 2621440, 4700000]):
+            with self.subTest(size=size):
+                files = [{"filename": "a.png", "size": size}]
+                bug = self.submit(title="Bug " + str(number),
+                                  attachments=files)
+                self.assertEqual(bug.attachments, files)
+
 
 if __name__ == "__main__":
     unittest.main()

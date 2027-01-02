@@ -113,6 +113,25 @@ class TestAutomationRulesBoundaries(AutomationRulesBase):
         self.assert_create_error("character limit", actions=[
             self.action("add_comment", "a" * 501)])
 
+    # Technique: boundary value analysis - low, mid-range and high numbers of
+    # rules inside the limits 0 to 10
+    def test_rules_low_mid_range_and_high(self):
+        for count in [2, 5, 8]:
+            with self.subTest(count=count):
+                self.setUp()
+                self.create_rules(count)
+                self.assertEqual(len(self.apply()), count)
+                self.assertEqual(len(self.bug.tags), count)
+
+    # Technique: boundary value analysis - low, mid-range and high comment
+    # lengths inside the limits 1 to 500
+    def test_comment_low_mid_range_and_high(self):
+        for length in [50, 250, 450]:
+            with self.subTest(length=length):
+                rule = self.create(str(length), actions=[
+                    self.action("add_comment", "a" * length)])
+                self.assertEqual(len(rule["actions"][0]["value"]), length)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -57,6 +57,15 @@ class TestAssignBugBoundaries(AssignBugBase):
         del self.users["amy"]
         self.assert_rejected("No developer is available")
 
+    # Technique: boundary value analysis - low, mid-range and high workloads
+    # inside the limits 0 to 4
+    def test_workload_low_mid_range_and_high(self):
+        for workload in [1, 2, 3]:
+            with self.subTest(workload=workload):
+                self.setUp()
+                self.give_work("amy", workload)
+                self.assert_assigned("amy")
+
 
 if __name__ == "__main__":
     unittest.main()

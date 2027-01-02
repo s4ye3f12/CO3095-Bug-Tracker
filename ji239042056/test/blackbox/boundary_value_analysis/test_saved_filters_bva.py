@@ -74,6 +74,23 @@ class TestSavedFiltersBoundaries(SavedFiltersBase):
                                filters={"date_from": "2026-01-11",
                                         "date_to": "2026-01-10"})
 
+    # Technique: boundary value analysis - low, mid-range and high name
+    # lengths inside the limits 1 to 50
+    def test_name_low_mid_range_and_high(self):
+        for length in [5, 25, 45]:
+            with self.subTest(length=length):
+                self.save("a" * length)
+                self.assertIn("a" * length, self.saved["jen"])
+
+    # Technique: boundary value analysis - low, mid-range and high numbers of
+    # filters inside the limits 0 to 20
+    def test_filters_low_mid_range_and_high(self):
+        for count in [3, 10, 17]:
+            with self.subTest(count=count):
+                self.setUp()
+                self.save_many(count)
+                self.assertEqual(len(self.saved["jen"]), count)
+
 
 if __name__ == "__main__":
     unittest.main()

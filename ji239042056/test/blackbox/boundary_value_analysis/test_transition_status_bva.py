@@ -52,6 +52,16 @@ class TestTransitionStatusBoundaries(TransitionStatusBase):
         self.assert_rejected("cannot move from Open to Resolved",
                              self.make_bug("Open"), "Resolved")
 
+    # Technique: boundary value analysis - low, mid-range and high resolution
+    # lengths, there is no maximum so 1000 is used as a high value
+    def test_resolution_low_mid_range_and_high(self):
+        for length in [10, 500, 1000]:
+            with self.subTest(length=length):
+                text = "a" * length
+                bug = self.move(self.make_bug("In Progress"), "Resolved",
+                                text)
+                self.assertEqual(bug.history[0]["resolution"], text)
+
 
 if __name__ == "__main__":
     unittest.main()
