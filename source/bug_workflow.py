@@ -1,3 +1,4 @@
+import copy
 import os
 import re
 from datetime import datetime, timedelta
@@ -69,6 +70,18 @@ LINK_ACTIONS = {
     "blocks": ("Linked as blocking ", "Linked as blocked by "),
     "related": ("Linked as related to ", "Linked as related to "),
 }
+
+# The filters from search_bugs that can be saved
+FILTER_KEYS = ["status", "severity", "assignee", "date_from", "date_to",
+               "keyword"]
+
+MAX_FILTER_NAME_LENGTH = 50
+
+# Filter names can have letters, digits, spaces, underscores and hyphens
+FILTER_NAME_PATTERN = r"[A-Za-z0-9 _-]+"
+
+# The most filters each user can save
+MAX_SAVED_FILTERS = 20
 
 # The events that can create a notification and the text for each one
 EVENT_MESSAGES = {
@@ -703,10 +716,121 @@ class BugWorkflow:
         return bug
 
     @staticmethod
-    def save_search_filter(saved_filters, user, name, filters):
+    def check_filters(user, filters):
+        # returns a copy of the filters that are set if they are all valid
+        if not isinstance(filters, dict):
+            raise ValueError("Filters must be a dictionary")
+        for key in filters:
+            if key not in FILTER_KEYS:
+                raise ValueError("Filter is not valid: " + str(key))
+        for key in ["assignee", "keyword"]:
+            value = filters.get(key)
+            if value is not None and not isinstance(value, str):
+                raise ValueError(key.capitalize() + " must be text")
+
+        # searching no bugs checks the values with the same rules as US15
+        BugWorkflow.search_bugs({}, user, **filters)
+
+        # search_bugs ignores None and a blank keyword, so they aren't saved
+        clean = {}
+        for key, value in filters.items():
+            if value is None:
+                continue
+            if key == "keyword" and BugWorkflow.is_blank(value):
+                continue
+            clean[key] = copy.deepcopy(value)
+        if not clean:
+            raise ValueError("At least one filter is required")
+        return clean
+
+    @staticmethod
+    def find_filter_name(own_filters, name):
+        # the name as it was saved, or None (ignoring capital letters)
+        for saved_name in own_filters:
+            if saved_name.lower() == name.strip().lower():
+                return saved_name
+        return None
+
+    @staticmethod
+    def save_search_filter(saved_filters, user, name, filters,
+                           overwrite=False):
         """US36 - As a developer, I want to save my search filters so that I
         can rerun common searches quickly."""
-        pass
+
+        # the user must have a working account and a real role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in ROLES:
+            raise ValueError("Your role cannot save filters")
+
+        if BugWorkflow.is_blank(name):
+            raise ValueError("Filter name is required")
+        name = name.strip()
+        if len(name) > MAX_FILTER_NAME_LENGTH:
+            raise ValueError("Filter name must be "
+                             + str(MAX_FILTER_NAME_LENGTH)
+                             + " characters or fewer")
+        if not re.fullmatch(FILTER_NAME_PATTERN, name):
+            raise ValueError("Filter name can only have letters, digits, "
+                             "spaces, underscores and hyphens")
+        clean = BugWorkflow.check_filters(user, filters)
+
+        # saved_filters is a dictionary of username to that user's filters
+        own_filters = saved_filters.get(user.username, {})
+        existing = BugWorkflow.find_filter_name(own_filters, name)
+        if existing is not None and not overwrite:
+            raise ValueError("You already have a filter with this name")
+        # replacing a filter doesn't add one, so the limit doesn't matter
+        if existing is None and len(own_filters) >= MAX_SAVED_FILTERS:
+            raise ValueError("You can only save " + str(MAX_SAVED_FILTERS)
+                             + " filters")
+
+        # everything is valid, so save it and return a separate copy
+        if existing is not None:
+            del own_filters[existing]
+        own_filters[name] = clean
+        saved_filters[user.username] = own_filters
+        return copy.deepcopy(clean)
+
+    @staticmethod
+    def run_saved_filter(user, name, saved_filters, bugs):
+        """US36 - Run one of the user's own saved filters and return the bugs
+        that match."""
+
+        # the user must have a working account and a real role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in ROLES:
+            raise ValueError("Your role cannot run filters")
+
+        if BugWorkflow.is_blank(name):
+            raise ValueError("Filter name is required")
+        if not isinstance(bugs, dict):
+            raise ValueError("Bugs must be a dictionary")
+
+        # only this user's filters are looked at
+        own_filters = saved_filters.get(user.username)
+        if not own_filters:
+            raise ValueError("You have no saved filters")
+        saved_name = BugWorkflow.find_filter_name(own_filters, name)
+        if saved_name is None:
+            raise ValueError("Saved filter not found: " + name.strip())
+
+        # the data file could have been changed since the filter was saved
+        try:
+            filters = BugWorkflow.check_filters(user, own_filters[saved_name])
+        except ValueError as error:
+            raise ValueError("Saved filter " + saved_name
+                             + " is not valid: " + str(error))
+        return BugWorkflow.search_bugs(bugs, user, **filters)
 
     # Sprint 3
 
