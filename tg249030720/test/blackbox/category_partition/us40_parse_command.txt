@@ -1,0 +1,29 @@
+# US40 - Category partition spec for parse_command
+
+Parameters:
+    Text:
+        empty.                      [error]
+        given.
+
+    Command:
+        unknown.                    [error]
+        help or exit.               [property NoArgs]
+        view or close.              [property HasId]
+        assign.                     [property HasId]
+
+    Words after help or exit:
+        some.                       [if NoArgs] [error]
+        none.                       [if NoArgs]
+
+    Bug ID:
+        missing.                    [if HasId] [error]
+        not a positive number.      [if HasId] [error]
+        a positive number.          [if HasId]
+
+    Number of words:
+        wrong.                      [if HasId] [error]
+        right.                      [if HasId]
+
+    Letters:
+        has capitals.               [single]
+        lowercase.
