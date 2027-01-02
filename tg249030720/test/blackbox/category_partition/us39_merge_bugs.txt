@@ -1,0 +1,31 @@
+# US39 - Category partition spec for merge_bugs
+
+Parameters:
+    User:
+        not logged in.          [error]
+        not a manager.          [error]
+        a manager.
+
+    Bug IDs:
+        the same.               [error]
+        different.
+
+    Both bugs exist:
+        no.                     [error]
+        yes.
+
+    Same project:
+        no.                     [error]
+        yes.
+
+    Bug status:
+        one is closed.          [error]
+        both open.
+
+    Duplicate severity:
+        higher.
+        not higher.
+
+    Duplicate priority:
+        higher.
+        not higher.
