@@ -118,12 +118,20 @@ class TestSearchBugsEquivalence(SearchBugsBase):
                 self.assert_found([title, description, comment],
                                   keyword=keyword)
 
-    # Technique: equivalence partitioning - blank keyword is not a filter
+    # Technique: equivalence partitioning - invalid class, blank keyword
     def test_blank_keyword(self):
-        bug = self.add_bug()
+        self.add_bug()
         for keyword in ["", "   "]:
             with self.subTest(keyword=keyword):
-                self.assert_found([bug], keyword=keyword)
+                self.assert_rejected("Keyword cannot be blank",
+                                     keyword=keyword)
+
+    # Technique: equivalence partitioning - invalid class, keyword is not text
+    def test_keyword_not_text(self):
+        self.add_bug()
+        for keyword in [5, 0, True, ["login"]]:
+            with self.subTest(keyword=keyword):
+                self.assert_rejected("Keyword must be text", keyword=keyword)
 
     # Technique: equivalence partitioning - users who can see a private bug
     def test_private_bug_is_visible(self):

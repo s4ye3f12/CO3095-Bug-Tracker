@@ -52,15 +52,22 @@ class TestSaveFilterPartitions(SavedFiltersBase):
 
     # Technique: equivalence partitioning - filters with nothing in them
     def test_no_filters(self):
-        for filters in [{}, {"status": None}, {"keyword": "  "},
-                        {"status": None, "keyword": ""}]:
+        for filters in [{}, {"status": None},
+                        {"status": None, "keyword": None}]:
             with self.subTest(filters=filters):
                 self.assert_save_error("At least one filter", filters=filters)
+
+    # Technique: equivalence partitioning - invalid class, blank keyword
+    def test_blank_keyword(self):
+        for filters in [{"keyword": "  "}, {"status": "Open", "keyword": ""}]:
+            with self.subTest(filters=filters):
+                self.assert_save_error("Keyword cannot be blank",
+                                       filters=filters)
 
     # Technique: equivalence partitioning - empty values are left out when
     # another filter is set
     def test_empty_values_are_not_saved(self):
-        self.assertEqual(self.save(filters={"status": "Open", "keyword": "",
+        self.assertEqual(self.save(filters={"status": "Open", "keyword": None,
                                             "assignee": None}),
                          {"status": "Open"})
 

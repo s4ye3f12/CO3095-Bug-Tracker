@@ -4,7 +4,7 @@ from ji239042056.test.search_bugs_base import SearchBugsBase
 
 
 class TestSearchBugsBoundaries(SearchBugsBase):
-    """US15 - boundary value analysis tests for the search_bugs dates."""
+    """US15 - boundary value analysis tests for search_bugs."""
 
     def check_created(self, cases, **filters):
         # each case is when the bug was created and if it should be found
@@ -57,6 +57,23 @@ class TestSearchBugsBoundaries(SearchBugsBase):
         bug = self.add_bug(title="x")
         self.add_bug()
         self.assert_found([bug], keyword="x")
+
+    # Technique: boundary value analysis - keyword length 0, below the minimum
+    def test_empty_keyword(self):
+        self.assert_rejected("Keyword cannot be blank", keyword="")
+
+    # Technique: boundary value analysis - one space is still length 0 when
+    # stripped, one space and one letter is length 1
+    def test_keyword_with_spaces(self):
+        bug = self.add_bug(title="x")
+        self.assert_rejected("Keyword cannot be blank", keyword=" ")
+        self.assert_found([bug], keyword=" x")
+
+    # Technique: boundary value analysis - 1 is not text but "1" is
+    def test_keyword_number_and_text(self):
+        bug = self.add_bug(title="Error 1")
+        self.assert_rejected("Keyword must be text", keyword=1)
+        self.assert_found([bug], keyword="1")
 
     # Technique: boundary value analysis - lists with 0 and 1 values
     def test_list_sizes(self):

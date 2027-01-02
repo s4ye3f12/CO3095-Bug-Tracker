@@ -8,12 +8,14 @@ from ji239042056.test.transition_status_base import TransitionStatusBase
 class TestTransitionStatusBoundaries(TransitionStatusBase):
     """US12 - boundary value analysis tests for transition_status."""
 
-    # Technique: boundary value analysis - resolution length 0, below the minimum
+    # Technique: boundary value analysis - resolution length 0, below the
+    # minimum
     def test_resolution_empty(self):
         self.assert_rejected("Resolution is required",
                              self.make_bug("In Progress"), "Resolved", "")
 
-    # Technique: boundary value analysis - one space, still length 0 when stripped
+    # Technique: boundary value analysis - one space, still length 0 when
+    # stripped
     def test_resolution_one_space(self):
         self.assert_rejected("Resolution is required",
                              self.make_bug("In Progress"), "Resolved", " ")
@@ -39,7 +41,8 @@ class TestTransitionStatusBoundaries(TransitionStatusBase):
     def test_zero_steps(self):
         self.assert_rejected("already Open", self.make_bug("Open"), "Open")
 
-    # Technique: boundary value analysis - 1 step forward, exactly what is allowed
+    # Technique: boundary value analysis - 1 step forward, exactly what is
+    # allowed
     def test_one_step(self):
         bug = self.move(self.make_bug("Open"), "In Progress")
         self.assertEqual(bug.status, "In Progress")

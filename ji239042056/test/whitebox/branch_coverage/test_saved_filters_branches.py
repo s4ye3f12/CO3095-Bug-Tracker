@@ -65,13 +65,14 @@ class TestSavedFiltersBranches(SavedFiltersBase):
         self.assert_check_error("Filter is not valid", {"bad": "x"})
         self.assert_check_error("Assignee must be text", {"assignee": 1})
         self.assert_check_error("Keyword must be text", {"keyword": 1})
+        self.assert_check_error("Keyword cannot be blank", {"keyword": " "})
         self.assert_check_error("Status is not valid", {"status": "bad"})
         self.assert_check_error("At least one filter", {})
 
-    # Technique: branch coverage - both 'continue' lines in check_filters are
-    # used, and then the value is saved
+    # Technique: branch coverage - 'value is None' in check_filters is true,
+    # and then the value is saved
     def test_check_filters_skips_empty_values(self):
-        self.assertEqual(self.check({"status": None, "keyword": " ",
+        self.assertEqual(self.check({"status": None, "keyword": None,
                                      "severity": "low"}),
                          {"severity": "low"})
         self.assertEqual(self.check({"keyword": "login"}),

@@ -73,7 +73,8 @@ class TestSubmitBugEquivalence(SubmitBugBase):
 
     # Technique: equivalence partitioning - invalid class for steps
     def test_blank_reproduction_steps(self):
-        self.assert_rejected("Reproduction steps are required", reproduction_steps="")
+        self.assert_rejected("Reproduction steps are required",
+                             reproduction_steps="")
 
     # Technique: equivalence partitioning - valid class for severity
     def test_all_severities(self):
