@@ -1,0 +1,206 @@
+# US18 - Symbolic execution paths for create_automation_rule
+
+Symbolic inputs: each of these starts with an unknown value: user, rules, name,
+event, conditions, actions
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+- Loops run 0 times or once, because there would be no end to the paths
+  otherwise.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in RULE_ROLES
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [user is None] -> Path 1
+  [user is not None]
+    [not user.active] -> Path 2
+    [user.active]
+      [user.locked] -> Path 3
+      [not user.locked]
+        [user.role not in RULE_ROLES] -> Path 4
+        [user.role in RULE_ROLES]
+          [is_blank(name)] -> Path 5
+          [not is_blank(name)]
+            [for existing in rules runs 0 times]
+              [event not in NOTIFICATION_EVENTS] -> Path 6
+              [event in NOTIFICATION_EVENTS]
+                [conditions is None]
+                  [not actions] -> Path 7
+                  [actions]
+                    [check_condition(condition) raises] -> infeasible 1
+                    [check_condition(condition) works]
+                      [check_action(action) raises] -> Path 8
+                      [check_action(action) works] -> Path 9
+                [conditions is not None]
+                  [not actions] -> Path 10
+                  [actions]
+                    [check_condition(condition) raises] -> Path 11
+                    [check_condition(condition) works]
+                      [check_action(action) raises] -> Path 12
+                      [check_action(action) works] -> Path 13
+            [for existing in rules runs once]
+              [existing["name"].lower() == name.lower()] -> Path 14
+              [existing["name"].lower() != name.lower()]
+                [event not in NOTIFICATION_EVENTS] -> Path 15
+                [event in NOTIFICATION_EVENTS]
+                  [conditions is None]
+                    [not actions] -> Path 16
+                    [actions]
+                      [check_condition(condition) raises] -> infeasible 2
+                      [check_condition(condition) works]
+                        [check_action(action) raises] -> Path 17
+                        [check_action(action) works] -> Path 18
+                  [conditions is not None]
+                    [not actions] -> Path 19
+                    [actions]
+                      [check_condition(condition) raises] -> Path 20
+                      [check_condition(condition) works]
+                        [check_action(action) raises] -> Path 21
+                        [check_action(action) works] -> Path 22
+
+Path conditions:
+
+Path 1: user is None
+    Result: raises "User not found"
+
+Path 2: user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 3: user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 4: user is not None AND user.active AND not user.locked AND user.role not
+    in RULE_ROLES
+    Result: raises "Your role cannot create automation rules"
+
+Path 5: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND is_blank(name)
+    Result: raises "Rule name is required"
+
+Path 6: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event not in NOTIFICATION_EVENTS
+    Result: raises "Event is not valid"
+
+Path 7: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event in NOTIFICATION_EVENTS AND conditions is None AND not actions
+    Result: raises "At least one action is required"
+
+Path 8: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event in NOTIFICATION_EVENTS AND conditions is None AND actions AND
+    check_condition(condition) does not raise an error AND check_action(action)
+    raises an error
+    Result: the error from check_action is raised
+
+Path 9: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event in NOTIFICATION_EVENTS AND conditions is None AND actions AND
+    check_condition(condition) does not raise an error AND check_action(action)
+    does not raise an error
+    Result: returns rule
+
+Path 10: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event in NOTIFICATION_EVENTS AND conditions is not None AND not actions
+    Result: raises "At least one action is required"
+
+Path 11: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event in NOTIFICATION_EVENTS AND conditions is not None AND actions AND
+    check_condition(condition) raises an error
+    Result: the error from check_condition is raised
+
+Path 12: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event in NOTIFICATION_EVENTS AND conditions is not None AND actions AND
+    check_condition(condition) does not raise an error AND check_action(action)
+    raises an error
+    Result: the error from check_action is raised
+
+Path 13: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs 0 times
+    AND event in NOTIFICATION_EVENTS AND conditions is not None AND actions AND
+    check_condition(condition) does not raise an error AND check_action(action)
+    does not raise an error
+    Result: returns rule
+
+Path 14: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() == name.lower()
+    Result: raises "A rule with this name already exists"
+
+Path 15: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event not in
+    NOTIFICATION_EVENTS
+    Result: raises "Event is not valid"
+
+Path 16: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event in NOTIFICATION_EVENTS
+    AND conditions is None AND not actions
+    Result: raises "At least one action is required"
+
+Path 17: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event in NOTIFICATION_EVENTS
+    AND conditions is None AND actions AND check_condition(condition) does not
+    raise an error AND check_action(action) raises an error
+    Result: the error from check_action is raised
+
+Path 18: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event in NOTIFICATION_EVENTS
+    AND conditions is None AND actions AND check_condition(condition) does not
+    raise an error AND check_action(action) does not raise an error
+    Result: returns rule
+
+Path 19: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event in NOTIFICATION_EVENTS
+    AND conditions is not None AND not actions
+    Result: raises "At least one action is required"
+
+Path 20: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event in NOTIFICATION_EVENTS
+    AND conditions is not None AND actions AND check_condition(condition)
+    raises an error
+    Result: the error from check_condition is raised
+
+Path 21: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event in NOTIFICATION_EVENTS
+    AND conditions is not None AND actions AND check_condition(condition) does
+    not raise an error AND check_action(action) raises an error
+    Result: the error from check_action is raised
+
+Path 22: user is not None AND user.active AND not user.locked AND user.role in
+    RULE_ROLES AND not is_blank(name) AND for existing in rules runs once AND
+    existing["name"].lower() != name.lower() AND event in NOTIFICATION_EVENTS
+    AND conditions is not None AND actions AND check_condition(condition) does
+    not raise an error AND check_action(action) does not raise an error
+    Result: returns rule
+
+Infeasible paths (no tests):
+
+Infeasible 1: USER_OK AND not is_blank(name) AND for existing in rules runs 0
+    times AND event in NOTIFICATION_EVENTS AND conditions is None AND actions
+    AND check_condition(condition) raises
+    Reason: conditions was None, so it is changed to an empty list and there is
+    nothing to check
+
+Infeasible 2: USER_OK AND not is_blank(name) AND for existing in rules runs
+    once AND existing["name"].lower() != name.lower() AND event in
+    NOTIFICATION_EVENTS AND conditions is None AND actions AND
+    check_condition(condition) raises
+    Reason: conditions was None, so it is changed to an empty list and there is
+    nothing to check

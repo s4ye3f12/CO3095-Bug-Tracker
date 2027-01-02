@@ -1,0 +1,109 @@
+# US36 - Symbolic execution paths for save_search_filter
+
+Symbolic inputs: each of these starts with an unknown value: saved_filters,
+user, name, filters, overwrite
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in ROLES
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [user is None] -> Path 1
+  [user is not None]
+    [not user.active] -> Path 2
+    [user.active]
+      [user.locked] -> Path 3
+      [not user.locked]
+        [user.role not in ROLES] -> Path 4
+        [user.role in ROLES]
+          [is_blank(name)] -> Path 5
+          [not is_blank(name)]
+            [len(name) > MAX_FILTER_NAME_LENGTH] -> Path 6
+            [len(name) <= MAX_FILTER_NAME_LENGTH]
+              [not re.fullmatch(FILTER_NAME_PATTERN, name)] -> Path 7
+              [re.fullmatch(FILTER_NAME_PATTERN, name)]
+                [check_filters(user) raises] -> Path 8
+                [check_filters(user) works]
+                  [existing is not None and (not overwrite)] -> Path 9
+                  [not (existing is not None and (not overwrite))]
+                    [existing is None and len(own_filters) >=
+                     MAX_SAVED_FILTERS] -> Path 10
+                    [not (existing is None and len(own_filters) >=
+                     MAX_SAVED_FILTERS)]
+                      [existing is not None] -> Path 11
+                      [existing is None] -> Path 12
+
+Path conditions:
+
+Path 1: user is None
+    Result: raises "User not found"
+
+Path 2: user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 3: user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 4: user is not None AND user.active AND not user.locked AND user.role not
+    in ROLES
+    Result: raises "Your role cannot save filters"
+
+Path 5: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND is_blank(name)
+    Result: raises "Filter name is required"
+
+Path 6: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND len(name) > MAX_FILTER_NAME_LENGTH
+    Result: raises "characters or fewer"
+
+Path 7: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND len(name) <= MAX_FILTER_NAME_LENGTH AND
+    not re.fullmatch(FILTER_NAME_PATTERN, name)
+    Result: raises "Filter name can only have letters, digits, spaces,
+    underscores and hyphens"
+
+Path 8: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND len(name) <= MAX_FILTER_NAME_LENGTH AND
+    re.fullmatch(FILTER_NAME_PATTERN, name) AND check_filters(user, filters)
+    raises an error
+    Result: the error from check_filters is raised
+
+Path 9: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND len(name) <= MAX_FILTER_NAME_LENGTH AND
+    re.fullmatch(FILTER_NAME_PATTERN, name) AND check_filters(user, filters)
+    does not raise an error AND (existing is not None and (not overwrite))
+    Result: raises "You already have a filter with this name"
+
+Path 10: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND len(name) <= MAX_FILTER_NAME_LENGTH AND
+    re.fullmatch(FILTER_NAME_PATTERN, name) AND check_filters(user, filters)
+    does not raise an error AND not (existing is not None and (not overwrite))
+    AND (existing is None and len(own_filters) >= MAX_SAVED_FILTERS)
+    Result: raises "filters"
+
+Path 11: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND len(name) <= MAX_FILTER_NAME_LENGTH AND
+    re.fullmatch(FILTER_NAME_PATTERN, name) AND check_filters(user, filters)
+    does not raise an error AND not (existing is not None and (not overwrite))
+    AND not (existing is None and len(own_filters) >= MAX_SAVED_FILTERS) AND
+    existing is not None
+    Result: returns copy.deepcopy(clean)
+
+Path 12: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND len(name) <= MAX_FILTER_NAME_LENGTH AND
+    re.fullmatch(FILTER_NAME_PATTERN, name) AND check_filters(user, filters)
+    does not raise an error AND not (existing is not None and (not overwrite))
+    AND not (existing is None and len(own_filters) >= MAX_SAVED_FILTERS) AND
+    existing is None
+    Result: returns copy.deepcopy(clean)
+
+Infeasible paths (no tests):
+
+None.

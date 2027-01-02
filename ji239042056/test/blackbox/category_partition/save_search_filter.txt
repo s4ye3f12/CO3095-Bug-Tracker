@@ -1,0 +1,45 @@
+# US36 - Category partition spec for save_search_filter
+
+Parameters:
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        not a real role.                     [error]
+        real role.
+
+    Filter name:
+        blank.                               [error]
+        over 50 characters.                  [error]
+        has characters that are not allowed. [error]
+        has spaces around it.                [single]
+        valid.
+
+    Filters:
+        not a dictionary.                    [error]
+        unknown filter.                      [error]
+        assignee or keyword is not text.     [error]
+        value is not valid.                  [error]
+        keyword is blank.                    [error]
+        none are set.                        [error]
+        one.
+        all of them.
+
+    Filter name in use:
+        no.                                  [property New]
+        yes, with the same capitals.         [property Used]
+        yes, with different capitals.        [property Used]
+
+    Overwrite:
+        False when the name is in use.       [if Used] [error]
+        False.                               [if New]
+        True.
+
+Environments:
+    Saved filters:
+        20 and the name is new.              [if New] [error]
+        20 and one is replaced.              [if Used]
+        fewer than 20.

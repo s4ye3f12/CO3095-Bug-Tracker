@@ -1,0 +1,164 @@
+# US15 - Symbolic execution paths for search_bugs
+
+Symbolic inputs: each of these starts with an unknown value: bugs, user,
+status, severity, assignee, date_from, date_to, keyword
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+- Loops run 0 times or once, because there would be no end to the paths
+  otherwise.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in ROLES
+    FILTERS_MATCH = matches_choices(bug.status, statuses) and
+        matches_choices(bug.severity, severities) and matches_assignee(bug,
+        assignee) and matches_dates(bug, start, end) and matches_keyword(bug,
+        keyword)
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [user is None] -> Path 1
+  [user is not None]
+    [not user.active] -> Path 2
+    [user.active]
+      [user.locked] -> Path 3
+      [not user.locked]
+        [user.role not in ROLES] -> Path 4
+        [user.role in ROLES]
+          [read_choices(status) raises] -> Path 5
+          [read_choices(status) works]
+            [read_choices(severity) raises] -> Path 6
+            [read_choices(severity) works]
+              [assignee is not None and is_blank(assignee)] -> Path 7
+              [not (assignee is not None and is_blank(assignee))]
+                [keyword is not None and (not isinstance(keyword, str))] ->
+                 Path 8
+                [not (keyword is not None and (not isinstance(keyword, str)))]
+                  [keyword is not None and is_blank(keyword)] -> Path 9
+                  [not (keyword is not None and is_blank(keyword))]
+                    [read_date_range(date_from) raises] -> Path 10
+                    [read_date_range(date_from) works]
+                      [for bug in bugs.values() runs 0 times] -> Path 11
+                      [for bug in bugs.values() runs once]
+                        [not can_see_bug(bug, user)] -> Path 12
+                        [can_see_bug(bug, user)]
+                          [matches_dates(bug) raises] -> Path 13
+                          [FILTERS_MATCH] -> Path 14
+                          [not FILTERS_MATCH] -> Path 15
+
+Path conditions:
+
+Path 1: user is None
+    Result: raises "User not found"
+
+Path 2: user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 3: user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 4: user is not None AND user.active AND not user.locked AND user.role not
+    in ROLES
+    Result: raises "Your role cannot search bugs"
+
+Path 5: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") raises an error
+    Result: the error from read_choices is raised
+
+Path 6: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") raises an error
+    Result: the error from read_choices is raised
+
+Path 7: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND (assignee is not None and is_blank(assignee))
+    Result: raises "Assignee cannot be blank"
+
+Path 8: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND (keyword is not
+    None and (not isinstance(keyword, str)))
+    Result: raises "Keyword must be text"
+
+Path 9: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND not (keyword is
+    not None and (not isinstance(keyword, str))) AND (keyword is not None and
+    is_blank(keyword))
+    Result: raises "Keyword cannot be blank"
+
+Path 10: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND not (keyword is
+    not None and (not isinstance(keyword, str))) AND not (keyword is not None
+    and is_blank(keyword)) AND read_date_range(date_from, date_to) raises an
+    error
+    Result: the error from read_date_range is raised
+
+Path 11: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND not (keyword is
+    not None and (not isinstance(keyword, str))) AND not (keyword is not None
+    and is_blank(keyword)) AND read_date_range(date_from, date_to) does not
+    raise an error AND for bug in bugs.values() runs 0 times
+    Result: returns newest_first(results)
+
+Path 12: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND not (keyword is
+    not None and (not isinstance(keyword, str))) AND not (keyword is not None
+    and is_blank(keyword)) AND read_date_range(date_from, date_to) does not
+    raise an error AND for bug in bugs.values() runs once AND not
+    can_see_bug(bug, user)
+    Result: returns newest_first(results)
+
+Path 13: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND not (keyword is
+    not None and (not isinstance(keyword, str))) AND not (keyword is not None
+    and is_blank(keyword)) AND read_date_range(date_from, date_to) does not
+    raise an error AND for bug in bugs.values() runs once AND can_see_bug(bug,
+    user) AND matches_dates(bug, start, end) raises an error
+    Result: the error from matches_dates is raised
+
+Path 14: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND not (keyword is
+    not None and (not isinstance(keyword, str))) AND not (keyword is not None
+    and is_blank(keyword)) AND read_date_range(date_from, date_to) does not
+    raise an error AND for bug in bugs.values() runs once AND can_see_bug(bug,
+    user) AND (matches_choices(bug.status, statuses) and
+    matches_choices(bug.severity, severities) and matches_assignee(bug,
+    assignee) and matches_dates(bug, start, end) and matches_keyword(bug,
+    keyword))
+    Result: returns newest_first(results)
+
+Path 15: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND read_choices(status, STATUSES, "Status") does not raise an error
+    AND read_choices(severity, SEVERITIES, "Severity") does not raise an error
+    AND not (assignee is not None and is_blank(assignee)) AND not (keyword is
+    not None and (not isinstance(keyword, str))) AND not (keyword is not None
+    and is_blank(keyword)) AND read_date_range(date_from, date_to) does not
+    raise an error AND for bug in bugs.values() runs once AND can_see_bug(bug,
+    user) AND not (matches_choices(bug.status, statuses) and
+    matches_choices(bug.severity, severities) and matches_assignee(bug,
+    assignee) and matches_dates(bug, start, end) and matches_keyword(bug,
+    keyword))
+    Result: returns newest_first(results)
+
+Infeasible paths (no tests):
+
+None.

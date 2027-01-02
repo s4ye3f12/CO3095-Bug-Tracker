@@ -1,0 +1,132 @@
+# US13 - Symbolic execution paths for assign_bug
+
+Symbolic inputs: each of these starts with an unknown value: bug, user, users,
+bugs, developer_components
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+- Loops run 0 times or once, because there would be no end to the paths
+  otherwise.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in ASSIGN_ROLES
+
+Symbolic execution tree:
+
+  [bug is None] -> Path 1
+  [bug is not None]
+    [user is None] -> Path 2
+    [user is not None]
+      [not user.active] -> Path 3
+      [user.active]
+        [user.locked] -> Path 4
+        [not user.locked]
+          [user.role not in ASSIGN_ROLES] -> Path 5
+          [user.role in ASSIGN_ROLES]
+            [bug.status in FINISHED_STATUSES] -> Path 6
+            [bug.status not in FINISHED_STATUSES]
+              [not users] -> Path 7
+              [users]
+                [developer_components is None]
+                  [not candidates] -> Path 8
+                  [candidates]
+                    [for username in candidates runs 0 times] -> infeasible 1
+                    [for username in candidates runs once]
+                      [best[0] >= MAX_WORKLOAD and bug.priority not in
+                       HIGH_PRIORITIES] -> Path 9
+                      [not (best[0] >= MAX_WORKLOAD and bug.priority not in
+                       HIGH_PRIORITIES)] -> Path 10
+                [developer_components is not None]
+                  [not candidates] -> Path 11
+                  [candidates]
+                    [for username in candidates runs 0 times] -> infeasible 2
+                    [for username in candidates runs once]
+                      [best[0] >= MAX_WORKLOAD and bug.priority not in
+                       HIGH_PRIORITIES] -> Path 12
+                      [not (best[0] >= MAX_WORKLOAD and bug.priority not in
+                       HIGH_PRIORITIES)] -> Path 13
+
+Path conditions:
+
+Path 1: bug is None
+    Result: raises "Bug not found"
+
+Path 2: bug is not None AND user is None
+    Result: raises "User not found"
+
+Path 3: bug is not None AND user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 4: bug is not None AND user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 5: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role not in ASSIGN_ROLES
+    Result: raises "Your role cannot assign bugs"
+
+Path 6: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status in
+    FINISHED_STATUSES
+    Result: raises "Bug cannot be assigned when it is"
+
+Path 7: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status not in
+    FINISHED_STATUSES AND not users
+    Result: raises "There are no users to assign the bug to"
+
+Path 8: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is None AND not
+    candidates
+    Result: raises "No developer is available for this bug"
+
+Path 9: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is None AND candidates
+    AND for username in candidates runs once AND (best[0] >= MAX_WORKLOAD and
+    bug.priority not in HIGH_PRIORITIES)
+    Result: raises "Every suitable developer is at the maximum workload"
+
+Path 10: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is None AND candidates
+    AND for username in candidates runs once AND not (best[0] >= MAX_WORKLOAD
+    and bug.priority not in HIGH_PRIORITIES)
+    Result: returns bug
+
+Path 11: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is not None AND not
+    candidates
+    Result: raises "No developer is available for this bug"
+
+Path 12: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is not None AND
+    candidates AND for username in candidates runs once AND (best[0] >=
+    MAX_WORKLOAD and bug.priority not in HIGH_PRIORITIES)
+    Result: raises "Every suitable developer is at the maximum workload"
+
+Path 13: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in ASSIGN_ROLES AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is not None AND
+    candidates AND for username in candidates runs once AND not (best[0] >=
+    MAX_WORKLOAD and bug.priority not in HIGH_PRIORITIES)
+    Result: returns bug
+
+Infeasible paths (no tests):
+
+Infeasible 1: bug is not None AND USER_OK AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is None AND candidates
+    AND for username in candidates runs 0 times
+    Reason: candidates is not empty, because the check before the loop raises
+    an error if it is
+
+Infeasible 2: bug is not None AND USER_OK AND bug.status not in
+    FINISHED_STATUSES AND users AND developer_components is not None AND
+    candidates AND for username in candidates runs 0 times
+    Reason: candidates is not empty, because the check before the loop raises
+    an error if it is

@@ -1,0 +1,42 @@
+# US13 - Category partition spec for assign_bug
+
+Parameters:
+    Bug:
+        not found.                           [error]
+        exists.
+
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        cannot assign bugs.                  [error]
+        can assign bugs.
+
+    Bug status:
+        Resolved or Closed.                  [error]
+        unfinished.
+
+    Bug priority:
+        low or medium.                       [property Low]
+        high or urgent.                      [property High]
+
+    Bug component:
+        handled by nobody.                   [property Anyone]
+        handled by one developer.
+
+Environments:
+    Developers:
+        no users at all.                     [error]
+        none are working.                    [error]
+        one.                                 [single]
+        two.
+
+    Workloads:
+        every developer is full.             [if Low] [error]
+        every developer is at the maximum.   [if Anyone && High]
+        different.                           [if Anyone]
+        same, different high priority counts. [if Anyone]
+        same in every way.                   [if Anyone]

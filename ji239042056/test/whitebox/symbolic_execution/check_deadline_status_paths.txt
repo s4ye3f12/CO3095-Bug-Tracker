@@ -1,0 +1,119 @@
+# US14 - Symbolic execution paths for check_deadline_status
+
+Symbolic inputs: each of these starts with an unknown value: bug, now,
+warning_ratio
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+
+Short names:
+    BAD_RATIO = isinstance(warning_ratio, bool) or not
+        isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <=
+        1)
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [bug is None] -> Path 1
+  [bug is not None]
+    [BAD_RATIO] -> Path 2
+    [not BAD_RATIO]
+      [read_date(now) raises] -> Path 3
+      [read_date(now) works]
+        [bug.status in FINISHED_STATUSES] -> Path 4
+        [bug.status not in FINISHED_STATUSES]
+          [get_deadline(bug) raises] -> Path 5
+          [get_deadline(bug) works]
+            [deadline is None] -> Path 6
+            [deadline is not None]
+              [read_date(bug.created_at) raises] -> Path 7
+              [read_date(bug.created_at) works]
+                [current < created] -> Path 8
+                [current >= created]
+                  [current > deadline] -> Path 9
+                  [current <= deadline]
+                    [current - created > (deadline - created) * warning_ratio]
+                     -> Path 10
+                    [current - created <= (deadline - created) * warning_ratio]
+                     -> Path 11
+
+Path conditions:
+
+Path 1: bug is None
+    Result: raises "Bug not found"
+
+Path 2: bug is not None AND (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    Result: raises "Warning ratio must be a number from 0 to 1"
+
+Path 3: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") raises an error
+    Result: the error from read_date is raised
+
+Path 4: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    in FINISHED_STATUSES
+    Result: returns "Completed"
+
+Path 5: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    not in FINISHED_STATUSES AND get_deadline(bug) raises an error
+    Result: the error from get_deadline is raised
+
+Path 6: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    not in FINISHED_STATUSES AND get_deadline(bug) does not raise an error AND
+    deadline is None
+    Result: returns "No deadline"
+
+Path 7: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    not in FINISHED_STATUSES AND get_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(bug.created_at, "Created date") raises
+    an error
+    Result: the error from read_date is raised
+
+Path 8: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    not in FINISHED_STATUSES AND get_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(bug.created_at, "Created date") does not
+    raise an error AND current < created
+    Result: raises "Current date is before the bug was created"
+
+Path 9: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    not in FINISHED_STATUSES AND get_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(bug.created_at, "Created date") does not
+    raise an error AND current >= created AND current > deadline
+    Result: returns "Overdue"
+
+Path 10: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    not in FINISHED_STATUSES AND get_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(bug.created_at, "Created date") does not
+    raise an error AND current >= created AND current <= deadline AND current -
+    created > (deadline - created) * warning_ratio
+    Result: returns "Due soon"
+
+Path 11: bug is not None AND not (isinstance(warning_ratio, bool) or not
+    isinstance(warning_ratio, (int, float)) or (not 0 <= warning_ratio <= 1))
+    AND read_date(now, "Current date") does not raise an error AND bug.status
+    not in FINISHED_STATUSES AND get_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(bug.created_at, "Created date") does not
+    raise an error AND current >= created AND current <= deadline AND current -
+    created <= (deadline - created) * warning_ratio
+    Result: returns "On track"
+
+Infeasible paths (no tests):
+
+None.

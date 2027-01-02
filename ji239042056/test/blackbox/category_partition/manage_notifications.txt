@@ -1,0 +1,41 @@
+# US17 - Category partition spec for manage_notifications
+
+Parameters:
+    Bug:
+        not found.                           [error]
+        exists.
+
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    Event:
+        not in the list.                     [error]
+        assigned or deadline_overdue.
+        any other event.
+
+    Preferences:
+        minimum severity is not valid.       [error]
+        events are not valid.                [error]
+        everything is muted.                 [single]
+        none set.
+        bug is muted.
+        event is turned off.
+        severity is below the minimum.
+
+Environments:
+    Bug severity:
+        high or critical.
+        low or medium.
+
+    Watchers:
+        none.                                [single]
+        only the user.                       [single]
+        account not found.                   [single]
+        deactivated account.                 [single]
+        locked account.                      [single]
+        cannot see the private bug.          [single]
+        several.                             [single]
+        one working account.

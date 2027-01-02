@@ -1,0 +1,117 @@
+# US20 - Symbolic execution paths for generate_summary_report
+
+Symbolic inputs: each of these starts with an unknown value: bugs, user,
+date_from, date_to, group_by
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+- Loops run 0 times or once, because there would be no end to the paths
+  otherwise.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in REPORT_ROLES
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [user is None] -> Path 1
+  [user is not None]
+    [not user.active] -> Path 2
+    [user.active]
+      [user.locked] -> Path 3
+      [not user.locked]
+        [user.role not in REPORT_ROLES] -> Path 4
+        [user.role in REPORT_ROLES]
+          [not isinstance(bugs, list)] -> Path 5
+          [isinstance(bugs, list)]
+            [group_by not in list(REPORT_GROUPS)] -> Path 6
+            [group_by in list(REPORT_GROUPS)]
+              [read_date_range(date_from) raises] -> Path 7
+              [read_date_range(date_from) works]
+                [for bug in bugs runs 0 times] -> Path 8
+                [for bug in bugs runs once]
+                  [matches_dates(bug) raises] -> Path 9
+                  [matches_dates(bug) works]
+                    [not in_period] -> Path 10
+                    [in_period]
+                      [bug.status in FINISHED_STATUSES]
+                        [hours is None] -> Path 11
+                        [hours is not None] -> Path 12
+                      [bug.status not in FINISHED_STATUSES] -> Path 13
+
+Path conditions:
+
+Path 1: user is None
+    Result: raises "User not found"
+
+Path 2: user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 3: user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 4: user is not None AND user.active AND not user.locked AND user.role not
+    in REPORT_ROLES
+    Result: raises "Your role cannot view reports"
+
+Path 5: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND not isinstance(bugs, list)
+    Result: raises "Bugs must be a list"
+
+Path 6: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by not in
+    list(REPORT_GROUPS)
+    Result: raises "Group by must be severity, status or both"
+
+Path 7: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by in list(REPORT_GROUPS)
+    AND read_date_range(date_from, date_to) raises an error
+    Result: the error from read_date_range is raised
+
+Path 8: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by in list(REPORT_GROUPS)
+    AND read_date_range(date_from, date_to) does not raise an error AND for bug
+    in bugs runs 0 times
+    Result: returns the report
+
+Path 9: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by in list(REPORT_GROUPS)
+    AND read_date_range(date_from, date_to) does not raise an error AND for bug
+    in bugs runs once AND matches_dates(bug, start, end) raises an error
+    Result: returns the report
+
+Path 10: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by in list(REPORT_GROUPS)
+    AND read_date_range(date_from, date_to) does not raise an error AND for bug
+    in bugs runs once AND matches_dates(bug, start, end) does not raise an
+    error AND not in_period
+    Result: returns the report
+
+Path 11: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by in list(REPORT_GROUPS)
+    AND read_date_range(date_from, date_to) does not raise an error AND for bug
+    in bugs runs once AND matches_dates(bug, start, end) does not raise an
+    error AND in_period AND bug.status in FINISHED_STATUSES AND hours is None
+    Result: returns the report
+
+Path 12: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by in list(REPORT_GROUPS)
+    AND read_date_range(date_from, date_to) does not raise an error AND for bug
+    in bugs runs once AND matches_dates(bug, start, end) does not raise an
+    error AND in_period AND bug.status in FINISHED_STATUSES AND hours is not
+    None
+    Result: returns the report
+
+Path 13: user is not None AND user.active AND not user.locked AND user.role in
+    REPORT_ROLES AND isinstance(bugs, list) AND group_by in list(REPORT_GROUPS)
+    AND read_date_range(date_from, date_to) does not raise an error AND for bug
+    in bugs runs once AND matches_dates(bug, start, end) does not raise an
+    error AND in_period AND bug.status not in FINISHED_STATUSES
+    Result: returns the report
+
+Infeasible paths (no tests):
+
+None.

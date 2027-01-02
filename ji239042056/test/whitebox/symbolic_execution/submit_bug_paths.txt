@@ -1,0 +1,245 @@
+# US11 - Symbolic execution paths for submit_bug
+
+Symbolic inputs: each of these starts with an unknown value: bugs, user,
+project, title, description, severity, priority, reproduction_steps, component,
+version, attachments
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+- Loops run 0 times or once, because there would be no end to the paths
+  otherwise.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in SUBMIT_ROLES
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [user is None] -> Path 1
+  [user is not None]
+    [not user.active] -> Path 2
+    [user.active]
+      [user.locked] -> Path 3
+      [not user.locked]
+        [user.role not in SUBMIT_ROLES] -> Path 4
+        [user.role in SUBMIT_ROLES]
+          [project is None] -> Path 5
+          [project is not None]
+            [is_blank(title)] -> Path 6
+            [not is_blank(title)]
+              [len(title) > MAX_TITLE_LENGTH] -> Path 7
+              [len(title) <= MAX_TITLE_LENGTH]
+                [is_blank(description)] -> Path 8
+                [not is_blank(description)]
+                  [is_blank(reproduction_steps)] -> Path 9
+                  [not is_blank(reproduction_steps)]
+                    [severity not in SEVERITIES] -> Path 10
+                    [severity in SEVERITIES]
+                      [priority not in PRIORITIES] -> Path 11
+                      [priority in PRIORITIES]
+                        [component not in project.components] -> Path 12
+                        [component in project.components]
+                          [version != "" and (not re.fullmatch(VERSION_PATTERN,
+                           version))] -> Path 13
+                          [not (version != "" and (not
+                           re.fullmatch(VERSION_PATTERN, version)))]
+                            [attachments is None]
+                              [check_attachments(attachments) raises] ->
+                               infeasible 1
+                              [check_attachments(attachments) works]
+                                [for existing in bugs.values() runs 0 times] ->
+                                 Path 14
+                                [for existing in bugs.values() runs once]
+                                  [existing.project == project.name]
+                                    [existing.title.lower() == title.lower()]
+                                     -> Path 15
+                                    [existing.title.lower() != title.lower()]
+                                     -> Path 16
+                                  [existing.project != project.name] -> Path 17
+                            [attachments is not None]
+                              [check_attachments(attachments) raises] -> Path
+                               18
+                              [check_attachments(attachments) works]
+                                [for existing in bugs.values() runs 0 times] ->
+                                 Path 19
+                                [for existing in bugs.values() runs once]
+                                  [existing.project == project.name]
+                                    [existing.title.lower() == title.lower()]
+                                     -> Path 20
+                                    [existing.title.lower() != title.lower()]
+                                     -> Path 21
+                                  [existing.project != project.name] -> Path 22
+
+Path conditions:
+
+Path 1: user is None
+    Result: raises "User not found"
+
+Path 2: user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 3: user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 4: user is not None AND user.active AND not user.locked AND user.role not
+    in SUBMIT_ROLES
+    Result: raises "Your role cannot submit bugs"
+
+Path 5: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is None
+    Result: raises "Project not found"
+
+Path 6: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND is_blank(title)
+    Result: raises "Title is required"
+
+Path 7: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    > MAX_TITLE_LENGTH
+    Result: raises "Title must be 100 characters or fewer"
+
+Path 8: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND is_blank(description)
+    Result: raises "Description is required"
+
+Path 9: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND
+    is_blank(reproduction_steps)
+    Result: raises "Reproduction steps are required"
+
+Path 10: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity not in SEVERITIES
+    Result: raises "Severity is not valid"
+
+Path 11: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority not in
+    PRIORITIES
+    Result: raises "Priority is not valid"
+
+Path 12: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component not in project.components
+    Result: raises "Component not found in this project"
+
+Path 13: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND (version != "" and (not
+    re.fullmatch(VERSION_PATTERN, version)))
+    Result: raises "Version must look like 1.2 or 1.2.3"
+
+Path 14: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is None AND
+    check_attachments(attachments) does not raise an error AND for existing in
+    bugs.values() runs 0 times
+    Result: returns bug
+
+Path 15: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is None AND
+    check_attachments(attachments) does not raise an error AND for existing in
+    bugs.values() runs once AND existing.project == project.name AND
+    existing.title.lower() == title.lower()
+    Result: raises "A bug with this title already exists"
+
+Path 16: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is None AND
+    check_attachments(attachments) does not raise an error AND for existing in
+    bugs.values() runs once AND existing.project == project.name AND
+    existing.title.lower() != title.lower()
+    Result: returns bug
+
+Path 17: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is None AND
+    check_attachments(attachments) does not raise an error AND for existing in
+    bugs.values() runs once AND existing.project != project.name
+    Result: returns bug
+
+Path 18: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is not None
+    AND check_attachments(attachments) raises an error
+    Result: the error from check_attachments is raised
+
+Path 19: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is not None
+    AND check_attachments(attachments) does not raise an error AND for existing
+    in bugs.values() runs 0 times
+    Result: returns bug
+
+Path 20: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is not None
+    AND check_attachments(attachments) does not raise an error AND for existing
+    in bugs.values() runs once AND existing.project == project.name AND
+    existing.title.lower() == title.lower()
+    Result: raises "A bug with this title already exists"
+
+Path 21: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is not None
+    AND check_attachments(attachments) does not raise an error AND for existing
+    in bugs.values() runs once AND existing.project == project.name AND
+    existing.title.lower() != title.lower()
+    Result: returns bug
+
+Path 22: user is not None AND user.active AND not user.locked AND user.role in
+    SUBMIT_ROLES AND project is not None AND not is_blank(title) AND len(title)
+    <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is not None
+    AND check_attachments(attachments) does not raise an error AND for existing
+    in bugs.values() runs once AND existing.project != project.name
+    Result: returns bug
+
+Infeasible paths (no tests):
+
+Infeasible 1: USER_OK AND project is not None AND not is_blank(title) AND
+    len(title) <= MAX_TITLE_LENGTH AND not is_blank(description) AND not
+    is_blank(reproduction_steps) AND severity in SEVERITIES AND priority in
+    PRIORITIES AND component in project.components AND not (version != "" and
+    (not re.fullmatch(VERSION_PATTERN, version))) AND attachments is None AND
+    check_attachments(attachments) raises
+    Reason: attachments was None, so it is changed to an empty list and there
+    is nothing to raise an error about
