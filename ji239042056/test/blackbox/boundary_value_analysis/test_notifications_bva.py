@@ -64,6 +64,17 @@ class TestNotificationsBoundaries(NotificationsBase):
         self.assertEqual(self.recipients("comment_added"), [])
         self.assertEqual(self.recipients("assigned"), ["sam"])
 
+    # Technique: boundary value analysis - low, mid-range and high numbers of
+    # watchers, there is no maximum so 20 is used as a high value
+    def test_watchers_low_mid_range_and_high(self):
+        for count in [3, 10, 20]:
+            with self.subTest(count=count):
+                watchers = ["user" + str(number) for number in range(count)]
+                for username in watchers:
+                    self.users[username] = User(username, "hash", "tester")
+                self.bug.watchers = watchers
+                self.assertEqual(self.recipients(), watchers)
+
 
 if __name__ == "__main__":
     unittest.main()

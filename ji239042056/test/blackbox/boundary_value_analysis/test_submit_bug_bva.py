@@ -8,7 +8,8 @@ from ji239042056.test.submit_bug_base import SubmitBugBase
 class TestSubmitBugBoundaries(SubmitBugBase):
     """US11 - boundary value analysis tests for submit_bug."""
 
-    # Technique: boundary value analysis - title length 0, just below the minimum
+    # Technique: boundary value analysis - title length 0, just below the
+    # minimum
     def test_title_empty(self):
         self.assert_rejected("Title is required", title="")
 
@@ -16,7 +17,8 @@ class TestSubmitBugBoundaries(SubmitBugBase):
     def test_title_one_character(self):
         self.assertEqual(self.submit(title="a").title, "a")
 
-    # Technique: boundary value analysis - title length 99, just below the maximum
+    # Technique: boundary value analysis - title length 99, just below the
+    # maximum
     def test_title_99_characters(self):
         self.assertEqual(len(self.submit(title="a" * 99).title), 99)
 
@@ -24,7 +26,8 @@ class TestSubmitBugBoundaries(SubmitBugBase):
     def test_title_100_characters(self):
         self.assertEqual(len(self.submit(title="a" * 100).title), 100)
 
-    # Technique: boundary value analysis - title length 101, just above the maximum
+    # Technique: boundary value analysis - title length 101, just above the
+    # maximum
     def test_title_101_characters(self):
         self.assert_rejected("100 characters or fewer", title="a" * 101)
 
@@ -32,7 +35,8 @@ class TestSubmitBugBoundaries(SubmitBugBase):
     def test_description_one_character(self):
         self.assertEqual(self.submit(description="a").description, "a")
 
-    # Technique: boundary value analysis - description length 0, below the minimum
+    # Technique: boundary value analysis - description length 0, below the
+    # minimum
     def test_description_empty(self):
         self.assert_rejected("Description is required", description="")
 
@@ -61,16 +65,36 @@ class TestSubmitBugBoundaries(SubmitBugBase):
         files = [{"filename": "a.png", "size": 5242881}]
         self.assert_rejected("larger than 5 MB", attachments=files)
 
-    # Technique: boundary value analysis - 1 and 4 parts are outside the limits 2 to 3
+    # Technique: boundary value analysis - 1 and 4 parts are outside the
+    # limits 2 to 3
     def test_version_number_of_parts(self):
         for version in ["1", "1.2.3.4"]:
             with self.subTest(version=version):
                 self.assert_rejected("Version must look like",
                                      version=version)
 
-    # Technique: boundary value analysis - an empty list, the smallest number of files
+    # Technique: boundary value analysis - an empty list, the smallest
+    # number of files
     def test_no_attachments(self):
         self.assertEqual(self.submit(attachments=[]).attachments, [])
+
+    # Technique: boundary value analysis - low, mid-range and high title
+    # lengths inside the limits 1 to 100
+    def test_title_low_mid_range_and_high(self):
+        for length in [10, 50, 90]:
+            with self.subTest(length=length):
+                title = "a" * length
+                self.assertEqual(self.submit(title=title).title, title)
+
+    # Technique: boundary value analysis - low, mid-range and high sizes
+    # inside the limits 1 byte to 5 MB
+    def test_attachment_low_mid_range_and_high(self):
+        for number, size in enumerate([500000, 2621440, 4700000]):
+            with self.subTest(size=size):
+                files = [{"filename": "a.png", "size": size}]
+                bug = self.submit(title="Bug " + str(number),
+                                  attachments=files)
+                self.assertEqual(bug.attachments, files)
 
 
 if __name__ == "__main__":

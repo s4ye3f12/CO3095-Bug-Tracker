@@ -32,6 +32,14 @@ class TestSearchBugsBranches(SearchBugsBase):
     def test_assignee_is_blank(self):
         self.assert_rejected("Assignee cannot be blank", assignee="")
 
+    # Technique: branch coverage - keyword text check is true
+    def test_keyword_not_text(self):
+        self.assert_rejected("Keyword must be text", keyword=5)
+
+    # Technique: branch coverage - blank keyword check is true
+    def test_keyword_is_blank(self):
+        self.assert_rejected("Keyword cannot be blank", keyword="")
+
     # Technique: branch coverage - the loop never runs
     def test_no_bugs(self):
         self.assert_found([])
@@ -94,7 +102,8 @@ class TestSearchBugsBranches(SearchBugsBase):
         bug.assignee = "amy"
         self.assertFalse(BugWorkflow.matches_assignee(bug, "unassigned"))
 
-    # Technique: branch coverage - matches_dates, too early, too late and inside
+    # Technique: branch coverage - matches_dates, too early, too late and
+    # inside
     def test_matches_dates(self):
         bug = self.add_bug()
         self.assert_found([], date_from="2026-01-11")

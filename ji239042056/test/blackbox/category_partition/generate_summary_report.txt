@@ -1,0 +1,39 @@
+# US20 - Category partition spec for generate_summary_report
+
+Parameters:
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        cannot view reports.                 [error]
+        can view reports.
+
+    Bugs:
+        not a list.                          [error]
+        empty list.                          [single]
+        list with a bug.
+
+    Group by:
+        not in the list.                     [error]
+        severity.
+        status.
+        severity and status.
+
+    Date range:
+        not a date.                          [error]
+        from date is after the to date.      [error]
+        only a from date.                    [single]
+        only a to date.                      [single]
+        none.
+        both dates.
+
+Environments:
+    Bug:
+        created date is not valid.           [single]
+        finished without a resolved date.    [single]
+        resolved before it was created.      [single]
+        unfinished.
+        finished.

@@ -1,0 +1,190 @@
+# US17 - Symbolic execution paths for manage_notifications
+
+Symbolic inputs: each of these starts with an unknown value: bug, user, event,
+preferences, users
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+- Loops run 0 times or once, because there would be no end to the paths
+  otherwise.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [bug is None] -> Path 1
+  [bug is not None]
+    [user is None] -> Path 2
+    [user is not None]
+      [not user.active] -> Path 3
+      [user.active]
+        [user.locked] -> Path 4
+        [not user.locked]
+          [event not in NOTIFICATION_EVENTS] -> Path 5
+          [event in NOTIFICATION_EVENTS]
+            [preferences is None]
+              [for username in bug.watchers runs 0 times]
+                [notifications] -> infeasible 1
+                [not notifications] -> Path 6
+              [for username in bug.watchers runs once]
+                [not can_be_notified(bug, user, users.get(username))]
+                  [notifications] -> infeasible 2
+                  [not notifications] -> Path 7
+                [can_be_notified(bug, user, users.get(username))]
+                  [read_preferences(preferences) raises] -> infeasible 3
+                  [read_preferences(preferences) works]
+                    [wants_notification(bug, event, settings)]
+                      [notifications] -> Path 8
+                      [not notifications] -> infeasible 4
+                    [not wants_notification(bug, event, settings)] ->
+                     infeasible 5
+            [preferences is not None]
+              [for username in bug.watchers runs 0 times]
+                [notifications] -> infeasible 6
+                [not notifications] -> Path 9
+              [for username in bug.watchers runs once]
+                [not can_be_notified(bug, user, users.get(username))]
+                  [notifications] -> infeasible 7
+                  [not notifications] -> Path 10
+                [can_be_notified(bug, user, users.get(username))]
+                  [read_preferences(preferences) raises] -> Path 11
+                  [read_preferences(preferences) works]
+                    [wants_notification(bug, event, settings)]
+                      [notifications] -> Path 12
+                      [not notifications] -> infeasible 8
+                    [not wants_notification(bug, event, settings)]
+                      [notifications] -> infeasible 9
+                      [not notifications] -> Path 13
+
+Path conditions:
+
+Path 1: bug is None
+    Result: raises "Bug not found"
+
+Path 2: bug is not None AND user is None
+    Result: raises "User not found"
+
+Path 3: bug is not None AND user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 4: bug is not None AND user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 5: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event not in NOTIFICATION_EVENTS
+    Result: raises "Event is not valid"
+
+Path 6: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is None AND
+    for username in bug.watchers runs 0 times AND not notifications
+    Result: returns notifications
+
+Path 7: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is None AND
+    for username in bug.watchers runs once AND not can_be_notified(bug, user,
+    users.get(username)) AND not notifications
+    Result: returns notifications
+
+Path 8: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is None AND
+    for username in bug.watchers runs once AND can_be_notified(bug, user,
+    users.get(username)) AND read_preferences(preferences, username) does not
+    raise an error AND wants_notification(bug, event, settings) AND
+    notifications
+    Result: returns notifications
+
+Path 9: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is not None
+    AND for username in bug.watchers runs 0 times AND not notifications
+    Result: returns notifications
+
+Path 10: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is not None
+    AND for username in bug.watchers runs once AND not can_be_notified(bug,
+    user, users.get(username)) AND not notifications
+    Result: returns notifications
+
+Path 11: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is not None
+    AND for username in bug.watchers runs once AND can_be_notified(bug, user,
+    users.get(username)) AND read_preferences(preferences, username) raises an
+    error
+    Result: the error from read_preferences is raised
+
+Path 12: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is not None
+    AND for username in bug.watchers runs once AND can_be_notified(bug, user,
+    users.get(username)) AND read_preferences(preferences, username) does not
+    raise an error AND wants_notification(bug, event, settings) AND
+    notifications
+    Result: returns notifications
+
+Path 13: bug is not None AND user is not None AND user.active AND not
+    user.locked AND event in NOTIFICATION_EVENTS AND preferences is not None
+    AND for username in bug.watchers runs once AND can_be_notified(bug, user,
+    users.get(username)) AND read_preferences(preferences, username) does not
+    raise an error AND not wants_notification(bug, event, settings) AND not
+    notifications
+    Result: returns notifications
+
+Infeasible paths (no tests):
+
+Infeasible 1: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is None AND for username in bug.watchers runs 0 times AND
+    notifications
+    Reason: no watchers were checked, so the list is empty
+
+Infeasible 2: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is None AND for username in bug.watchers runs once AND not
+    can_be_notified(bug, user, users.get(username)) AND notifications
+    Reason: the only watcher was skipped, so the list is empty
+
+Infeasible 3: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is None AND for username in bug.watchers runs once AND
+    can_be_notified(bug, user, users.get(username)) AND
+    read_preferences(preferences) raises
+    Reason: preferences was None, so the defaults are used and they are always
+    valid
+
+Infeasible 4: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is None AND for username in bug.watchers runs once AND
+    can_be_notified(bug, user, users.get(username)) AND
+    read_preferences(preferences) works AND wants_notification(bug, event,
+    settings) AND not notifications
+    Reason: a notification was just added to the list
+
+Infeasible 5: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is None AND for username in bug.watchers runs once AND
+    can_be_notified(bug, user, users.get(username)) AND
+    read_preferences(preferences) works AND not wants_notification(bug, event,
+    settings)
+    Reason: the defaults allow every event and severity, so a notification is
+    always wanted
+
+Infeasible 6: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is not None AND for username in bug.watchers runs 0 times AND
+    notifications
+    Reason: no watchers were checked, so the list is empty
+
+Infeasible 7: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is not None AND for username in bug.watchers runs once AND not
+    can_be_notified(bug, user, users.get(username)) AND notifications
+    Reason: the only watcher was skipped, so the list is empty
+
+Infeasible 8: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is not None AND for username in bug.watchers runs once AND
+    can_be_notified(bug, user, users.get(username)) AND
+    read_preferences(preferences) works AND wants_notification(bug, event,
+    settings) AND not notifications
+    Reason: a notification was just added to the list
+
+Infeasible 9: bug is not None AND USER_OK AND event in NOTIFICATION_EVENTS AND
+    preferences is not None AND for username in bug.watchers runs once AND
+    can_be_notified(bug, user, users.get(username)) AND
+    read_preferences(preferences) works AND not wants_notification(bug, event,
+    settings) AND notifications
+    Reason: the only watcher did not want it, so the list is empty

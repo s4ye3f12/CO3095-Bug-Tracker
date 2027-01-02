@@ -105,7 +105,8 @@ class TestDeadlineEquivalence(DeadlineBase):
             with self.subTest(now=now):
                 self.assertEqual(self.status_at(now), expected)
 
-    # Technique: equivalence partitioning - valid class, a deadline that was set
+    # Technique: equivalence partitioning - valid class, a deadline that was
+    # set
     def test_flag_uses_the_new_deadline(self):
         self.assertEqual(self.status_at("2026-01-09"), "Overdue")
         self.set_deadline("2026-01-31")

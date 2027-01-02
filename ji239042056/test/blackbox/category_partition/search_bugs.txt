@@ -1,0 +1,54 @@
+# US15 - Category partition spec for search_bugs
+
+Parameters:
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        not a real role.                     [error]
+        real role.
+
+    Status filter:
+        not in the list.                     [error]
+        empty list.                          [error]
+        several statuses.                    [single]
+        none.
+        one status.
+
+    Severity filter:
+        not in the list.                     [error]
+        one severity.                        [single]
+        none.
+
+    Assignee filter:
+        blank.                               [error]
+        unassigned.                          [single]
+        none.
+        a username.
+
+    Date range:
+        not a date.                          [error]
+        from date is after the to date.      [error]
+        only a from date.                    [single]
+        only a to date.                      [single]
+        both dates.                          [single]
+        none.
+
+    Keyword:
+        blank.                               [error]
+        not text.                            [error]
+        in the description.                  [single]
+        in a comment.                        [single]
+        none.
+        in the title.
+
+Environments:
+    Bugs:
+        none.                                [single]
+        private and hidden from the user.    [single]
+        private but reported by the user.    [single]
+        several with different dates.        [single]
+        visible to the user.

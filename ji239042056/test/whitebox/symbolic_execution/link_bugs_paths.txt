@@ -1,0 +1,157 @@
+# US16 - Symbolic execution paths for link_bugs
+
+Symbolic inputs: each of these starts with an unknown value: bugs, user,
+bug_id, other_id, link_type
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in LINK_ROLES
+    ALREADY_LINKED = other_id in linked_ids(bug, link_type) or bug_id in
+        linked_ids(other, link_type)
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [user is None] -> Path 1
+  [user is not None]
+    [not user.active] -> Path 2
+    [user.active]
+      [user.locked] -> Path 3
+      [not user.locked]
+        [user.role not in LINK_ROLES] -> Path 4
+        [user.role in LINK_ROLES]
+          [bug is None or other is None] -> Path 5
+          [not (bug is None or other is None)]
+            [bug_id == other_id] -> Path 6
+            [bug_id != other_id]
+              [link_type not in LINK_TYPES] -> Path 7
+              [link_type in LINK_TYPES]
+                [link_type == "blocks"]
+                  [check_blocks(bugs) raises] -> Path 8
+                  [check_blocks(bugs) works]
+                    [ALREADY_LINKED] -> Path 9
+                    [not ALREADY_LINKED]
+                      [link_type == "duplicate"] -> infeasible 1
+                      [link_type != "duplicate"]
+                        [link_type in REVERSE_LINKS] -> Path 10
+                        [link_type not in REVERSE_LINKS] -> infeasible 2
+                [link_type != "blocks"]
+                  [ALREADY_LINKED] -> Path 11
+                  [not ALREADY_LINKED]
+                    [link_type == "duplicate"]
+                      [check_duplicate(bugs) raises] -> Path 12
+                      [check_duplicate(bugs) works]
+                        [link_type in REVERSE_LINKS] -> infeasible 3
+                        [link_type not in REVERSE_LINKS] -> Path 13
+                    [link_type != "duplicate"]
+                      [link_type in REVERSE_LINKS] -> Path 14
+                      [link_type not in REVERSE_LINKS] -> infeasible 4
+
+Path conditions:
+
+Path 1: user is None
+    Result: raises "User not found"
+
+Path 2: user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 3: user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 4: user is not None AND user.active AND not user.locked AND user.role not
+    in LINK_ROLES
+    Result: raises "Your role cannot link bugs"
+
+Path 5: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND (bug is None or other is None)
+    Result: raises "Bug not found"
+
+Path 6: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id == other_id
+    Result: raises "A bug cannot be linked to itself"
+
+Path 7: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type not in LINK_TYPES
+    Result: raises "Link type is not valid"
+
+Path 8: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type in LINK_TYPES AND link_type == "blocks" AND
+    check_blocks(bugs, bug, other) raises an error
+    Result: the error from check_blocks is raised
+
+Path 9: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type in LINK_TYPES AND link_type == "blocks" AND
+    check_blocks(bugs, bug, other) does not raise an error AND (other_id in
+    linked_ids(bug, link_type) or bug_id in linked_ids(other, link_type))
+    Result: raises "These bugs are already linked as"
+
+Path 10: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type in LINK_TYPES AND link_type == "blocks" AND
+    check_blocks(bugs, bug, other) does not raise an error AND not (other_id in
+    linked_ids(bug, link_type) or bug_id in linked_ids(other, link_type)) AND
+    link_type != "duplicate" AND link_type in REVERSE_LINKS
+    Result: returns bug
+
+Path 11: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type in LINK_TYPES AND link_type != "blocks" AND (other_id in
+    linked_ids(bug, link_type) or bug_id in linked_ids(other, link_type))
+    Result: raises "These bugs are already linked as"
+
+Path 12: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type in LINK_TYPES AND link_type != "blocks" AND not (other_id in
+    linked_ids(bug, link_type) or bug_id in linked_ids(other, link_type)) AND
+    link_type == "duplicate" AND check_duplicate(bugs, bug, other) raises an
+    error
+    Result: the error from check_duplicate is raised
+
+Path 13: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type in LINK_TYPES AND link_type != "blocks" AND not (other_id in
+    linked_ids(bug, link_type) or bug_id in linked_ids(other, link_type)) AND
+    link_type == "duplicate" AND check_duplicate(bugs, bug, other) does not
+    raise an error AND link_type not in REVERSE_LINKS
+    Result: returns bug
+
+Path 14: user is not None AND user.active AND not user.locked AND user.role in
+    LINK_ROLES AND not (bug is None or other is None) AND bug_id != other_id
+    AND link_type in LINK_TYPES AND link_type != "blocks" AND not (other_id in
+    linked_ids(bug, link_type) or bug_id in linked_ids(other, link_type)) AND
+    link_type != "duplicate" AND link_type in REVERSE_LINKS
+    Result: returns bug
+
+Infeasible paths (no tests):
+
+Infeasible 1: USER_OK AND not (bug is None or other is None) AND bug_id !=
+    other_id AND link_type in LINK_TYPES AND link_type == "blocks" AND
+    check_blocks(bugs) works AND not ALREADY_LINKED AND link_type ==
+    "duplicate"
+    Reason: link_type cannot be blocks and duplicate
+
+Infeasible 2: USER_OK AND not (bug is None or other is None) AND bug_id !=
+    other_id AND link_type in LINK_TYPES AND link_type == "blocks" AND
+    check_blocks(bugs) works AND not ALREADY_LINKED AND link_type !=
+    "duplicate" AND link_type not in REVERSE_LINKS
+    Reason: blocks is in REVERSE_LINKS
+
+Infeasible 3: USER_OK AND not (bug is None or other is None) AND bug_id !=
+    other_id AND link_type in LINK_TYPES AND link_type != "blocks" AND not
+    ALREADY_LINKED AND link_type == "duplicate" AND check_duplicate(bugs) works
+    AND link_type in REVERSE_LINKS
+    Reason: duplicate is not in REVERSE_LINKS
+
+Infeasible 4: USER_OK AND not (bug is None or other is None) AND bug_id !=
+    other_id AND link_type in LINK_TYPES AND link_type != "blocks" AND not
+    ALREADY_LINKED AND link_type != "duplicate" AND link_type not in
+    REVERSE_LINKS
+    Reason: link_type must be related, which is in REVERSE_LINKS

@@ -1,6 +1,7 @@
 import unittest
 
 from ji239042056.test.link_bugs_base import LinkBugsBase
+from source.models import Bug
 
 
 class TestLinkBugsBoundaries(LinkBugsBase):
@@ -55,6 +56,24 @@ class TestLinkBugsBoundaries(LinkBugsBase):
             with self.subTest(count=len(bugs)):
                 self.bugs = bugs
                 self.assert_rejected("Bug not found")
+
+    # Technique: boundary value analysis - low, mid-range and high cycle
+    # lengths, there is no maximum so 20 is used as a high value
+    def test_cycle_low_mid_range_and_high(self):
+        for length in [4, 10, 20]:
+            with self.subTest(length=length):
+                self.setUp()
+                for number in range(1, length + 1):
+                    bug_id = "BUG-" + str(number)
+                    if bug_id not in self.bugs:
+                        self.bugs[bug_id] = Bug(bug_id, "Bug " + bug_id,
+                                                "No effect", "Website",
+                                                "jen", "high", "low")
+                for number in range(1, length):
+                    self.link("BUG-" + str(number), "BUG-" + str(number + 1),
+                              "blocks")
+                self.assert_rejected("circular", "BUG-" + str(length),
+                                     "BUG-1", "blocks")
 
 
 if __name__ == "__main__":

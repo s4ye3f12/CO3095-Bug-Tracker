@@ -92,6 +92,14 @@ class TestSummaryReportBoundaries(SummaryReportBase):
             self.report(date_to="2026-01-10")["totals"]["average_hours"],
             48.0)
 
+    # Technique: boundary value analysis - low, mid-range and high dates
+    # inside a range of one month
+    def test_dates_low_mid_range_and_high(self):
+        self.check_created([("2026-01-05T12:00:00", 1),
+                            ("2026-01-16T12:00:00", 1),
+                            ("2026-01-27T12:00:00", 1)],
+                           date_from="2026-01-01", date_to="2026-01-31")
+
 
 if __name__ == "__main__":
     unittest.main()

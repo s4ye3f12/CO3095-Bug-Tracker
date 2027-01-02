@@ -1,0 +1,32 @@
+# US36 - Category partition spec for run_saved_filter
+
+Parameters:
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        not a real role.                     [error]
+        real role.
+
+    Filter name:
+        blank.                               [error]
+        not saved.                           [error]
+        same capitals.
+        different capitals.
+
+    Bugs:
+        not a dictionary.                    [error]
+        none.                                [single]
+        match but private.                   [single]
+        some match.
+        none match.
+
+Environments:
+    Saved filters:
+        none.                                [error]
+        only saved by another user.          [error]
+        damaged since it was saved.          [error]
+        valid.

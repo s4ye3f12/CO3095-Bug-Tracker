@@ -1,0 +1,264 @@
+# US18 - Symbolic execution paths for apply_automation_rules
+
+Symbolic inputs: each of these starts with an unknown value: bug, rules, event,
+users
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+- Loops run 0 times or once, except the events loop, which can run twice,
+  because there would be no end to the paths otherwise.
+
+
+Symbolic execution tree:
+
+  [bug is None] -> Path 1
+  [bug is not None]
+    [event not in NOTIFICATION_EVENTS] -> Path 2
+    [event in NOTIFICATION_EVENTS]
+      [events is not empty at the first check]
+        [for rule in rules runs 0 times]
+          [events is not empty at the second check] -> infeasible 1
+          [events is empty at the second check] -> Path 3
+        [for rule in rules runs once]
+          [not rule["enabled"] or rule["event"] != current]
+            [events is not empty at the second check] -> infeasible 2
+            [events is empty at the second check] -> Path 4
+          [not (not rule["enabled"] or rule["event"] != current)]
+            [rule["name"] in already_run] -> infeasible 3
+            [rule["name"] not in already_run]
+              [not conditions_met(bug, rule["conditions"])]
+                [events is not empty at the second check] -> infeasible 4
+                [events is empty at the second check] -> Path 5
+              [conditions_met(bug, rule["conditions"])]
+                [len(already_run) >= MAX_RULES_PER_EVENT] -> infeasible 5
+                [len(already_run) < MAX_RULES_PER_EVENT]
+                  [for action in rule["actions"] runs 0 times]
+                    [events is not empty at the second check] -> infeasible 6
+                    [events is empty at the second check] -> Path 6
+                  [for action in rule["actions"] runs once]
+                    [outcome is None]
+                      [events is not empty at the second check] -> infeasible 7
+                      [events is empty at the second check] -> Path 7
+                    [outcome is not None]
+                      [action["type"] in ACTION_EVENTS]
+                        [events is not empty at the second check]
+                          [second time: for rule in rules runs 0 times] ->
+                           infeasible 8
+                          [second time: for rule in rules runs once]
+                            [second time: not rule["enabled"] or rule["event"]
+                             != current]
+                              [events is not empty at the third check] ->
+                               infeasible 9
+                              [events is empty at the third check] -> Path 8
+                            [second time: not (not rule["enabled"] or
+                             rule["event"] != current)]
+                              [second time: rule["name"] in already_run]
+                                [events is not empty at the third check] ->
+                                 infeasible 10
+                                [events is empty at the third check] -> Path 9
+                              [second time: rule["name"] not in already_run] ->
+                               infeasible 11
+                        [events is empty at the second check] -> infeasible 12
+                      [action["type"] not in ACTION_EVENTS]
+                        [events is not empty at the second check] -> infeasible
+                         13
+                        [events is empty at the second check] -> Path 10
+      [events is empty at the first check] -> infeasible 14
+  Path 11 is not in the tree because the rules loop has to run 11 times.
+
+Path conditions:
+
+Path 1: bug is None
+    Result: raises "Bug not found"
+
+Path 2: bug is not None AND event not in NOTIFICATION_EVENTS
+    Result: raises "Event is not valid"
+
+Path 3: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs 0 times AND events is
+    empty at the second check
+    Result: returns applied
+
+Path 4: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs once AND (not
+    rule["enabled"] or rule["event"] != current) AND events is empty at the
+    second check
+    Result: returns applied
+
+Path 5: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND not conditions_met(bug, rule["conditions"]) AND events is
+    empty at the second check
+    Result: returns applied
+
+Path 6: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs 0 times AND events is empty at the second check
+    Result: returns applied
+
+Path 7: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is None AND events is empty at the second check
+    Result: returns applied
+
+Path 8: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] in ACTION_EVENTS AND
+    events is not empty at the second check AND second time: for rule in rules
+    runs once AND (second time: not rule["enabled"] or rule["event"] !=
+    current) AND events is empty at the third check
+    Result: returns applied
+
+Path 9: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] in ACTION_EVENTS AND
+    events is not empty at the second check AND second time: for rule in rules
+    runs once AND (second time: not (not rule["enabled"] or rule["event"] !=
+    current)) AND second time: rule["name"] in already_run AND events is empty
+    at the third check
+    Result: returns applied
+
+Path 10: bug is not None AND event in NOTIFICATION_EVENTS AND events is not
+    empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] not in ACTION_EVENTS
+    AND events is empty at the second check
+    Result: returns applied
+
+Path 11: bug is not None AND event in NOTIFICATION_EVENTS AND 11 enabled rules
+    match the event and have conditions that are met AND len(already_run) >=
+    MAX_RULES_PER_EVENT at the eleventh rule
+    Result: saves the limit in the history and returns applied
+
+Infeasible paths (no tests):
+
+Infeasible 1: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs 0 times AND events
+    is not empty at the second check
+    Reason: no action added an event, so events is empty
+
+Infeasible 2: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND (not
+    rule["enabled"] or rule["event"] != current) AND events is not empty at the
+    second check
+    Reason: no action added an event, so events is empty
+
+Infeasible 3: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] in
+    already_run
+    Reason: already_run is empty for the first rule
+
+Infeasible 4: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND not conditions_met(bug, rule["conditions"]) AND events is
+    not empty at the second check
+    Reason: no action added an event, so events is empty
+
+Infeasible 5: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) >= MAX_RULES_PER_EVENT
+    Reason: no rules have run yet, so the limit cannot be reached (see the
+    extra path below)
+
+Infeasible 6: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs 0 times AND events is not empty at the second check
+    Reason: no action added an event, so events is empty
+
+Infeasible 7: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is None AND events is not empty at the second check
+    Reason: no action added an event, so events is empty
+
+Infeasible 8: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] in ACTION_EVENTS AND
+    events is not empty at the second check AND second time: for rule in rules
+    runs 0 times
+    Reason: there is still one rule in the list
+
+Infeasible 9: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] in ACTION_EVENTS AND
+    events is not empty at the second check AND second time: for rule in rules
+    runs once AND (second time: not rule["enabled"] or rule["event"] !=
+    current) AND events is not empty at the third check
+    Reason: no action ran the second time, so nothing was added
+
+Infeasible 10: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] in ACTION_EVENTS AND
+    events is not empty at the second check AND second time: for rule in rules
+    runs once AND (second time: not (not rule["enabled"] or rule["event"] !=
+    current)) AND second time: rule["name"] in already_run AND events is not
+    empty at the third check
+    Reason: no action ran the second time, so nothing was added
+
+Infeasible 11: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] in ACTION_EVENTS AND
+    events is not empty at the second check AND second time: for rule in rules
+    runs once AND (second time: not (not rule["enabled"] or rule["event"] !=
+    current)) AND second time: rule["name"] not in already_run
+    Reason: the only rule has already run, so its name is in the list
+
+Infeasible 12: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] in ACTION_EVENTS AND
+    events is empty at the second check
+    Reason: the action just added an event
+
+Infeasible 13: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    not empty at the first check AND for rule in rules runs once AND not (not
+    rule["enabled"] or rule["event"] != current) AND rule["name"] not in
+    already_run AND conditions_met(bug, rule["conditions"]) AND
+    len(already_run) < MAX_RULES_PER_EVENT AND for action in rule["actions"]
+    runs once AND outcome is not None AND action["type"] not in ACTION_EVENTS
+    AND events is not empty at the second check
+    Reason: no action added an event, so events is empty
+
+Infeasible 14: bug is not None AND event in NOTIFICATION_EVENTS AND events is
+    empty at the first check
+    Reason: events always starts with one event in it

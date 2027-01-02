@@ -1,0 +1,120 @@
+# US12 - Symbolic execution paths for transition_status
+
+Symbolic inputs: each of these starts with an unknown value: bug, user,
+new_status, resolution
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked
+
+Symbolic execution tree:
+
+  [bug is None] -> Path 1
+  [bug is not None]
+    [user is None] -> Path 2
+    [user is not None]
+      [not user.active] -> Path 3
+      [user.active]
+        [user.locked] -> Path 4
+        [not user.locked]
+          [new_status not in STATUSES] -> Path 5
+          [new_status in STATUSES]
+            [new_status == bug.status] -> Path 6
+            [new_status != bug.status]
+              [new_status not in ALLOWED_TRANSITIONS[bug.status]] -> Path 7
+              [new_status in ALLOWED_TRANSITIONS[bug.status]]
+                [user.role not in TRANSITION_ROLES[new_status]] -> Path 8
+                [user.role in TRANSITION_ROLES[new_status]]
+                  [new_status == "In Progress" and is_blank(bug.assignee)] ->
+                   Path 9
+                  [not (new_status == "In Progress" and
+                   is_blank(bug.assignee))]
+                    [new_status == "Resolved" and is_blank(resolution)] -> Path
+                     10
+                    [not (new_status == "Resolved" and is_blank(resolution))]
+                      [new_status == "Resolved"] -> Path 11
+                      [new_status != "Resolved"]
+                        [new_status == "Reopened"] -> Path 12
+                        [new_status != "Reopened"] -> Path 13
+
+Path conditions:
+
+Path 1: bug is None
+    Result: raises "Bug not found"
+
+Path 2: bug is not None AND user is None
+    Result: raises "User not found"
+
+Path 3: bug is not None AND user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 4: bug is not None AND user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 5: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status not in STATUSES
+    Result: raises "Status is not valid"
+
+Path 6: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status == bug.status
+    Result: raises "Bug is already"
+
+Path 7: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status != bug.status AND
+    new_status not in ALLOWED_TRANSITIONS[bug.status]
+    Result: raises "to"
+
+Path 8: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status != bug.status AND
+    new_status in ALLOWED_TRANSITIONS[bug.status] AND user.role not in
+    TRANSITION_ROLES[new_status]
+    Result: raises "Your role cannot move bugs to"
+
+Path 9: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status != bug.status AND
+    new_status in ALLOWED_TRANSITIONS[bug.status] AND user.role in
+    TRANSITION_ROLES[new_status] AND (new_status == "In Progress" and
+    is_blank(bug.assignee))
+    Result: raises "Bug must be assigned before it is started"
+
+Path 10: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status != bug.status AND
+    new_status in ALLOWED_TRANSITIONS[bug.status] AND user.role in
+    TRANSITION_ROLES[new_status] AND not (new_status == "In Progress" and
+    is_blank(bug.assignee)) AND (new_status == "Resolved" and
+    is_blank(resolution))
+    Result: raises "Resolution is required"
+
+Path 11: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status != bug.status AND
+    new_status in ALLOWED_TRANSITIONS[bug.status] AND user.role in
+    TRANSITION_ROLES[new_status] AND not (new_status == "In Progress" and
+    is_blank(bug.assignee)) AND not (new_status == "Resolved" and
+    is_blank(resolution)) AND new_status == "Resolved"
+    Result: returns bug
+
+Path 12: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status != bug.status AND
+    new_status in ALLOWED_TRANSITIONS[bug.status] AND user.role in
+    TRANSITION_ROLES[new_status] AND not (new_status == "In Progress" and
+    is_blank(bug.assignee)) AND not (new_status == "Resolved" and
+    is_blank(resolution)) AND new_status != "Resolved" AND new_status ==
+    "Reopened"
+    Result: returns bug
+
+Path 13: bug is not None AND user is not None AND user.active AND not
+    user.locked AND new_status in STATUSES AND new_status != bug.status AND
+    new_status in ALLOWED_TRANSITIONS[bug.status] AND user.role in
+    TRANSITION_ROLES[new_status] AND not (new_status == "In Progress" and
+    is_blank(bug.assignee)) AND not (new_status == "Resolved" and
+    is_blank(resolution)) AND new_status != "Resolved" AND new_status !=
+    "Reopened"
+    Result: returns bug
+
+Infeasible paths (no tests):
+
+None.

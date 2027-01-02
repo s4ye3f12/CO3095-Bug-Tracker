@@ -1,0 +1,177 @@
+# US14 - Symbolic execution paths for set_deadline
+
+Symbolic inputs: each of these starts with an unknown value: bug, user,
+deadline, reason
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in DEADLINE_ROLES
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [bug is None] -> Path 1
+  [bug is not None]
+    [user is None] -> Path 2
+    [user is not None]
+      [not user.active] -> Path 3
+      [user.active]
+        [user.locked] -> Path 4
+        [not user.locked]
+          [user.role not in DEADLINE_ROLES] -> Path 5
+          [user.role in DEADLINE_ROLES]
+            [bug.status in FINISHED_STATUSES] -> Path 6
+            [bug.status not in FINISHED_STATUSES]
+              [default_deadline(bug) raises] -> Path 7
+              [default_deadline(bug) works]
+                [deadline is None]
+                  [new_deadline is None] -> Path 8
+                  [new_deadline is not None]
+                    [read_date(time) raises] -> infeasible 1
+                    [new_deadline < read_date(time, "Current date")] -> Path 9
+                    [new_deadline >= read_date(time, "Current date")]
+                      [new_deadline != default and is_blank(reason)] ->
+                       infeasible 2
+                      [not (new_deadline != default and is_blank(reason))]
+                        [not is_blank(reason)] -> Path 10
+                        [is_blank(reason)] -> Path 11
+                [deadline is not None]
+                  [read_date(deadline) raises] -> Path 12
+                  [read_date(deadline) works]
+                    [new_deadline is None] -> infeasible 3
+                    [new_deadline is not None]
+                      [read_date(time) raises] -> infeasible 4
+                      [new_deadline < read_date(time, "Current date")] -> Path
+                       13
+                      [new_deadline >= read_date(time, "Current date")]
+                        [new_deadline != default and is_blank(reason)] -> Path
+                         14
+                        [not (new_deadline != default and is_blank(reason))]
+                          [not is_blank(reason)] -> Path 15
+                          [is_blank(reason)] -> Path 16
+
+Path conditions:
+
+Path 1: bug is None
+    Result: raises "Bug not found"
+
+Path 2: bug is not None AND user is None
+    Result: raises "User not found"
+
+Path 3: bug is not None AND user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 4: bug is not None AND user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 5: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role not in DEADLINE_ROLES
+    Result: raises "Your role cannot set deadlines"
+
+Path 6: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status in
+    FINISHED_STATUSES
+    Result: raises "Deadline cannot be set when the bug is"
+
+Path 7: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) raises an error
+    Result: the error from default_deadline is raised
+
+Path 8: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is None AND new_deadline is None
+    Result: raises "There is no default deadline for this priority"
+
+Path 9: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is None AND new_deadline is not None AND new_deadline <
+    read_date(time, "Current date")
+    Result: raises "Deadline cannot be in the past"
+
+Path 10: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is None AND new_deadline is not None AND new_deadline >=
+    read_date(time, "Current date") AND not (new_deadline != default and
+    is_blank(reason)) AND not is_blank(reason)
+    Result: returns bug
+
+Path 11: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is None AND new_deadline is not None AND new_deadline >=
+    read_date(time, "Current date") AND not (new_deadline != default and
+    is_blank(reason)) AND is_blank(reason)
+    Result: returns bug
+
+Path 12: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(deadline, "Deadline") raises an error
+    Result: the error from read_date is raised
+
+Path 13: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(deadline, "Deadline") does not raise an
+    error AND new_deadline is not None AND new_deadline < read_date(time,
+    "Current date")
+    Result: raises "Deadline cannot be in the past"
+
+Path 14: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(deadline, "Deadline") does not raise an
+    error AND new_deadline is not None AND new_deadline >= read_date(time,
+    "Current date") AND (new_deadline != default and is_blank(reason))
+    Result: raises "Reason is required to change the default deadline"
+
+Path 15: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(deadline, "Deadline") does not raise an
+    error AND new_deadline is not None AND new_deadline >= read_date(time,
+    "Current date") AND not (new_deadline != default and is_blank(reason)) AND
+    not is_blank(reason)
+    Result: returns bug
+
+Path 16: bug is not None AND user is not None AND user.active AND not
+    user.locked AND user.role in DEADLINE_ROLES AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) does not raise an error AND
+    deadline is not None AND read_date(deadline, "Deadline") does not raise an
+    error AND new_deadline is not None AND new_deadline >= read_date(time,
+    "Current date") AND not (new_deadline != default and is_blank(reason)) AND
+    is_blank(reason)
+    Result: returns bug
+
+Infeasible paths (no tests):
+
+Infeasible 1: bug is not None AND USER_OK AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) works AND deadline is None AND
+    new_deadline is not None AND read_date(time) raises
+    Reason: time comes from now_text, which always gives a valid date
+
+Infeasible 2: bug is not None AND USER_OK AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) works AND deadline is None AND
+    new_deadline is not None AND new_deadline >= read_date(time, "Current
+    date") AND (new_deadline != default and is_blank(reason))
+    Reason: new_deadline is the default, so they cannot be different
+
+Infeasible 3: bug is not None AND USER_OK AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) works AND deadline is not None
+    AND read_date(deadline) works AND new_deadline is None
+    Reason: read_date returned a date, so new_deadline cannot be None
+
+Infeasible 4: bug is not None AND USER_OK AND bug.status not in
+    FINISHED_STATUSES AND default_deadline(bug) works AND deadline is not None
+    AND read_date(deadline) works AND new_deadline is not None AND
+    read_date(time) raises
+    Reason: time comes from now_text, which always gives a valid date

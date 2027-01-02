@@ -1,0 +1,45 @@
+# US16 - Category partition spec for link_bugs
+
+Parameters:
+    User account:
+        not found.                           [error]
+        deactivated.                         [error]
+        locked.                              [error]
+        working.
+
+    User role:
+        cannot link bugs.                    [error]
+        can link bugs.
+
+    Bug IDs:
+        one is not found.                    [error]
+        both the same.                       [error]
+        two different bugs.
+
+    Link type:
+        not in the list.                     [error]
+        duplicate.                           [property Duplicate]
+        blocks.                              [property Blocks]
+        related.
+
+Environments:
+    Existing link between the bugs:
+        same type.                           [error]
+        different type.                      [single]
+        none.
+
+    Bug status:
+        one is closed but cannot be.         [if Blocks] [error]
+        one is closed.                       [if !Blocks]
+        both unfinished.
+
+    Blocks links from the other bug:
+        straight back to this bug.           [if Blocks] [error]
+        back through another bug.            [if Blocks] [error]
+        do not reach this bug.               [if Blocks]
+
+    Duplicate links:
+        bug is already a duplicate.          [if Duplicate] [error]
+        other bug is a duplicate.            [if Duplicate] [error]
+        bug is the original of another.      [if Duplicate] [error]
+        none that matter.                    [if Duplicate]

@@ -46,7 +46,8 @@ class TestSubmitBugBranches(SubmitBugBase):
 
     # Technique: branch coverage - blank steps is true (None)
     def test_steps_are_none(self):
-        self.assert_rejected("Reproduction steps are required", reproduction_steps=None)
+        self.assert_rejected("Reproduction steps are required",
+                             reproduction_steps=None)
 
     # Technique: branch coverage - severity check is true
     def test_severity_not_in_list(self):
@@ -64,7 +65,8 @@ class TestSubmitBugBranches(SubmitBugBase):
     def test_version_does_not_match(self):
         self.assert_rejected("Version must look like", version="bad")
 
-    # Technique: branch coverage - 'attachments is None' is true, version is empty
+    # Technique: branch coverage - 'attachments is None' is true, version is
+    # empty
     def test_optional_values_left_out(self):
         bug = BugWorkflow.submit_bug(self.bugs, self.user, self.project,
                                      "Title", "Text", "low", "low", "Steps")

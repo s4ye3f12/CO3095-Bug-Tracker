@@ -1,0 +1,93 @@
+# US36 - Symbolic execution paths for run_saved_filter
+
+Symbolic inputs: each of these starts with an unknown value: user, name,
+saved_filters, bugs
+
+Notes:
+- Calls to other BugWorkflow methods are one step. They either work or, if they
+  can, raise an error.
+- An if with and/or in it is one condition.
+
+Short names:
+    USER_OK = user is not None AND user.active AND not user.locked AND
+              user.role in ROLES
+    method(x) works = the call does not raise an error
+
+Symbolic execution tree:
+
+  [user is None] -> Path 1
+  [user is not None]
+    [not user.active] -> Path 2
+    [user.active]
+      [user.locked] -> Path 3
+      [not user.locked]
+        [user.role not in ROLES] -> Path 4
+        [user.role in ROLES]
+          [is_blank(name)] -> Path 5
+          [not is_blank(name)]
+            [not isinstance(bugs, dict)] -> Path 6
+            [isinstance(bugs, dict)]
+              [not own_filters] -> Path 7
+              [own_filters]
+                [saved_name is None] -> Path 8
+                [saved_name is not None]
+                  [check_filters(user) raises] -> Path 9
+                  [check_filters(user) works]
+                    [search_bugs(bugs) raises] -> Path 10
+                    [search_bugs(bugs) works] -> Path 11
+
+Path conditions:
+
+Path 1: user is None
+    Result: raises "User not found"
+
+Path 2: user is not None AND not user.active
+    Result: raises "This account has been deactivated"
+
+Path 3: user is not None AND user.active AND user.locked
+    Result: raises "This account is locked, please contact an admin"
+
+Path 4: user is not None AND user.active AND not user.locked AND user.role not
+    in ROLES
+    Result: raises "Your role cannot run filters"
+
+Path 5: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND is_blank(name)
+    Result: raises "Filter name is required"
+
+Path 6: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND not isinstance(bugs, dict)
+    Result: raises "Bugs must be a dictionary"
+
+Path 7: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND isinstance(bugs, dict) AND not own_filters
+    Result: raises "You have no saved filters"
+
+Path 8: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND isinstance(bugs, dict) AND own_filters AND
+    saved_name is None
+    Result: raises "Saved filter not found:"
+
+Path 9: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND isinstance(bugs, dict) AND own_filters AND
+    saved_name is not None AND check_filters(user, own_filters[saved_name])
+    raises an error
+    Result: raises "is not valid:"
+
+Path 10: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND isinstance(bugs, dict) AND own_filters AND
+    saved_name is not None AND check_filters(user, own_filters[saved_name])
+    does not raise an error AND search_bugs(bugs, user, **filters) raises an
+    error
+    Result: the error from search_bugs is raised
+
+Path 11: user is not None AND user.active AND not user.locked AND user.role in
+    ROLES AND not is_blank(name) AND isinstance(bugs, dict) AND own_filters AND
+    saved_name is not None AND check_filters(user, own_filters[saved_name])
+    does not raise an error AND search_bugs(bugs, user, **filters) does not
+    raise an error
+    Result: returns search_bugs(bugs, user, **filters)
+
+Infeasible paths (no tests):
+
+None.

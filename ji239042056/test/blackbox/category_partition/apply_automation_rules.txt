@@ -1,0 +1,37 @@
+# US18 - Category partition spec for apply_automation_rules
+
+Parameters:
+    Bug:
+        not found.                           [error]
+        exists.
+
+    Event:
+        not in the list.                     [error]
+        in the list.
+
+Environments:
+    Rules:
+        none.                                [single]
+        disabled.                            [single]
+        for a different event.               [single]
+        sets off another rule.               [single]
+        sets itself off again.               [single]
+        more than 10 that match.             [single]
+        one that matches.
+
+    Conditions:
+        not met.                             [single]
+        none.
+        met.
+
+    Action:
+        escalate past the highest priority.  [single]
+        assign to somebody who is not a developer. [single]
+        add a tag the bug already has.       [single]
+        comment on a closed bug.             [single]
+        notify an assignee when there is nobody. [single]
+        set a new priority.
+        assign to a working developer.
+        add a new tag.
+        add a comment.
+        notify somebody.
