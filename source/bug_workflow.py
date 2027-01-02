@@ -134,6 +134,19 @@ MAX_RULES_PER_EVENT = 10
 # The name saved in the history and on comments made by a rule
 AUTOMATION_USER = "automation"
 
+# Roles that are allowed to see the summary report
+REPORT_ROLES = ["project manager", "admin"]
+
+# What each group_by choice puts in the report
+REPORT_GROUPS = {
+    "severity": ["severity"],
+    "status": ["status"],
+    "both": ["severity", "status"],
+}
+
+# Every value is listed so groups without any bugs are still shown
+GROUP_VALUES = {"severity": SEVERITIES, "status": STATUSES}
+
 
 class BugWorkflow:
     """User stories US11, US12, US13, US14, US15, US16, US17, US18, US20 and
@@ -1026,9 +1039,120 @@ class BugWorkflow:
         return applied
 
     @staticmethod
+    def resolution_hours(bug):
+        # None if the dates are missing, not valid or the wrong way round
+        try:
+            created = BugWorkflow.read_date(bug.created_at, "Created date")
+            resolved = BugWorkflow.read_date(bug.resolved_at, "Resolved date")
+        except ValueError:
+            return None
+        if resolved < created:
+            return None
+        return (resolved - created).total_seconds() / 3600
+
+    @staticmethod
+    def average_hours(records):
+        # each record is a bug and its hours, which can be None
+        times = [hours for bug, hours in records if hours is not None]
+        if not times:
+            return None
+        return round(sum(times) / len(times), 2)
+
+    @staticmethod
+    def group_records(records, field):
+        groups = {}
+        for value in GROUP_VALUES[field]:
+            matching = [record for record in records
+                        if getattr(record[0], field) == value]
+            groups[value] = {
+                "count": len(matching),
+                "average_hours": BugWorkflow.average_hours(matching)}
+        return groups
+
+    @staticmethod
     def generate_summary_report(bugs, user, date_from=None, date_to=None,
                                 group_by="status"):
         """US20 - As a project manager, I want a summary report of bugs by
         severity and status with average resolution time so that I can judge
         quality trends over a chosen period."""
-        pass
+
+        # the user must have a working account and a suitable role
+        if user is None:
+            raise ValueError("User not found")
+        if not user.active:
+            raise ValueError("This account has been deactivated")
+        if user.locked:
+            raise ValueError("This account is locked, please contact an admin")
+        if user.role not in REPORT_ROLES:
+            raise ValueError("Your role cannot view reports")
+
+        if not isinstance(bugs, list):
+            raise ValueError("Bugs must be a list")
+        if group_by not in list(REPORT_GROUPS):
+            raise ValueError("Group by must be severity, status or both")
+        start, end = BugWorkflow.read_date_range(date_from, date_to)
+
+        records = []
+        resolved = 0
+        skipped = 0
+        for bug in bugs:
+            # without a valid created date it can't be placed in the period
+            try:
+                in_period = BugWorkflow.matches_dates(bug, start, end)
+            except ValueError:
+                skipped = skipped + 1
+                continue
+            if not in_period:
+                continue
+            hours = None
+            if bug.status in FINISHED_STATUSES:
+                resolved = resolved + 1
+                hours = BugWorkflow.resolution_hours(bug)
+                if hours is None:
+                    skipped = skipped + 1
+            records.append((bug, hours))
+
+        return {"date_from": date_from,
+                "date_to": date_to,
+                "groups": {field: BugWorkflow.group_records(records, field)
+                           for field in REPORT_GROUPS[group_by]},
+                "totals": {
+                    "total": len(records),
+                    "open": len(records) - resolved,
+                    "resolved": resolved,
+                    "average_hours": BugWorkflow.average_hours(records)},
+                "skipped": skipped}
+
+    @staticmethod
+    def hours_text(hours):
+        if hours is None:
+            return "not available"
+        return str(hours) + " hours"
+
+    # I made this separate so the report can be saved or shown on its own
+    @staticmethod
+    def format_summary_report(report):
+        """US20 - Turn a summary report into text for the console."""
+        totals = report["totals"]
+        lines = ["Bug summary report",
+                 "From: " + (report["date_from"] or "any date"),
+                 "To: " + (report["date_to"] or "any date"),
+                 "Total bugs: " + str(totals["total"]),
+                 "Open bugs: " + str(totals["open"]),
+                 "Resolved or closed bugs: " + str(totals["resolved"]),
+                 "Average resolution time: "
+                 + BugWorkflow.hours_text(totals["average_hours"])]
+        for field, groups in report["groups"].items():
+            lines.append("")
+            lines.append("By " + field + ":")
+            for value, group in groups.items():
+                lines.append("  " + value + ": " + str(group["count"])
+                             + " (average: "
+                             + BugWorkflow.hours_text(group["average_hours"])
+                             + ")")
+        # this is only shown if there was a problem
+        if report["skipped"] > 0:
+            lines.append("")
+            lines.append("Bugs skipped because of their dates: "
+                         + str(report["skipped"]))
+        return "\n".join(lines)
