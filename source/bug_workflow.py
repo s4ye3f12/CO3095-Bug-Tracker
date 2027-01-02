@@ -175,8 +175,8 @@ class BugWorkflow:
 
     @staticmethod
     def next_bug_id(bugs):
-        # IDs are text (BUG-1, BUG-2 etc) so they stay the same in the JSON file
-        # this keeps counting up until it finds an ID that isn't taken
+        # IDs are text (BUG-1, BUG-2 etc) so they stay the same in the JSON
+        # file, this keeps counting up until it finds an ID that isn't taken
         number = len(bugs) + 1
         while "BUG-" + str(number) in bugs:
             number = number + 1
@@ -604,6 +604,10 @@ class BugWorkflow:
         severities = BugWorkflow.read_choices(severity, SEVERITIES, "Severity")
         if assignee is not None and BugWorkflow.is_blank(assignee):
             raise ValueError("Assignee cannot be blank")
+        if keyword is not None and not isinstance(keyword, str):
+            raise ValueError("Keyword must be text")
+        if keyword is not None and BugWorkflow.is_blank(keyword):
+            raise ValueError("Keyword cannot be blank")
         start, end = BugWorkflow.read_date_range(date_from, date_to)
 
         # a bug has to match every filter to be added
@@ -731,12 +735,10 @@ class BugWorkflow:
         # searching no bugs checks the values with the same rules as US15
         BugWorkflow.search_bugs({}, user, **filters)
 
-        # search_bugs ignores None and a blank keyword, so they aren't saved
+        # search_bugs ignores None, so it isn't saved
         clean = {}
         for key, value in filters.items():
             if value is None:
-                continue
-            if key == "keyword" and BugWorkflow.is_blank(value):
                 continue
             clean[key] = copy.deepcopy(value)
         if not clean:
@@ -867,7 +869,8 @@ class BugWorkflow:
             return False
         if event not in settings["events"]:
             return False
-        # SEVERITIES goes from low to critical, so the positions can be compared
+        # SEVERITIES goes from low to critical, so the positions can be
+        # compared
         return (SEVERITIES.index(bug.severity)
                 >= SEVERITIES.index(settings["min_severity"]))
 
